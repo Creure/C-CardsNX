@@ -664,10 +664,22 @@ private:
     void drawTopBarM3(nxui::Renderer& r, float a);
     void drawPanelM3(nxui::Renderer& r, float a);
     void updateM3();
-    bool m3() const { return m_settings.style >= 1 && !m_settings.gameStyle; } // (Soft is Material 3's layout in its own look)
+    bool m3() const { return m_settings.style >= 1 && m_settings.style <= 3 && !m_settings.gameStyle; } // (Soft is Material 3's layout in its own look)
+    // Settings > Customisation > Style > SteamOS: the Steam Deck's home. The art over the top, the name and
+    // play time, a row of covers with the chosen one at the left edge, hints along the bottom; the menu (-)
+    // is a list down the left holding what the top bar and the panel hold in the other styles.
+    bool steam() const { return m_settings.style == 4 && !m_settings.gameStyle; }
+    void drawTopBarSteam(nxui::Renderer& r, float a);
+    void drawPanelSteam(nxui::Renderer& r, float a);
+    void drawDotsSteam(nxui::Renderer& r);
+    void runDotsSteam(int row);
+    int steamPages() const { const int n = static_cast<int>(m_settings.pageOrder.size()); return pageCount() < n ? pageCount() : n; }
+    std::vector<std::pair<nxui::Rect, std::function<void()>>> m_steamHits; // the hints (touch)
+    std::vector<nxui::Rect> m_steamDotsHit;                                 // the menu's rows (touch)
+    float m_steamBellX = 1000.f;                                            // where the bar's bell was drawn
     bool soft() const { return m_settings.style == 2; }
     bool snow() const { return m_settings.style == 3; } // (Snow: Material 3's layout, black and white only)
-    bool halo() const { return m_settings.layout == 1 && !m_settings.gameStyle; } // Settings > Look > Layout > Halo
+    bool halo() const { return m_settings.layout == 1 && !m_settings.gameStyle && m_settings.style != 4; } // Settings > Look > Layout > Halo
     float haloFade(int index) const; // Halo: the cards further from the middle fade
     // The Album's picture growing out of its square in the grid, and back (drawPicker, drawGalleryZoom).
     float m_galleryOpenAt = -10.f, m_galleryCloseAt = -10.f, m_galleryTexAt = -10.f;

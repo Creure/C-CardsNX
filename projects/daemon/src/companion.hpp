@@ -411,7 +411,7 @@ struct Knob {
     int lo, hi, def; // lo -1: on or off
 };
 inline constexpr Knob kKnobs[] = {
-    {"style", 0, 3, 0},           {"layout", 0, 1, 0},          {"accent", 0, 6, 0},         {"glass", 0, 2, 1},
+    {"style", 0, 4, 0},           {"layout", 0, 1, 0},          {"accent", 0, 6, 0},         {"glass", 0, 2, 1},
     {"launchStyle", 0, 5, 0},     {"haze", 0, 80, 45},          {"musicVolume", 0, 100, 60}, {"soundVolume", 0, 100, 80},
     {"motion", -1, 1, 1},         {"bgMotion", -1, 1, 1},       {"clock24", -1, 1, 1},       {"showFree", -1, 1, 1},
     {"showTemp", -1, 1, 1},       {"music", -1, 1, 1},          {"shuffle", -1, 1, 0},       {"sounds", -1, 1, 1},

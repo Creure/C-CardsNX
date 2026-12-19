@@ -82,7 +82,7 @@ private:
     ButtonView m_updateButton;
     // CardsNX's look: Style (Default, Material 3, Soft, Snow) and Layout (Default, Halo), kept
     // in CardsNX's own settings; the buttons are its tiles (4 styles, then 2 layouts).
-    ButtonView m_lookButtons[6];
+    ButtonView m_lookButtons[7]; // CardsNX's five styles, then the two layouts
     int m_lookStyle = 0, m_lookLayout = 0;
     bool m_lookChanged = false;
     ButtonView m_rebootButton;
