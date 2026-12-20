@@ -419,7 +419,28 @@ inline u64 runningGame() {
     return tid;
 }
 
+// Switch 2 games ported to the Switch 1 (Ounce2NX) are installed under title IDs of their own, so
+// neither the console's name for them nor tinfoil's icon is the game's: their names and cover art,
+// by the port's title ID (as its sd:/switch/ounce2nx/games/<game>/game.ini says).
+struct PortedGame {
+    u64 tid;
+    const char* name;
+    const char* icon;
+};
+inline constexpr PortedGame kPorted[] = {
+    {0x0100289584648000ULL, "Pok\u00e9mon Pokopia", "https://upload.wikimedia.org/wikipedia/en/6/6a/Pok%C3%A9mon_Pokopia_box_art.png"},
+    {0x01001CD475D56000ULL, "Donkey Kong Bananza", "https://upload.wikimedia.org/wikipedia/en/0/01/Donkey_Kong_Bananza_updated_box_art.png"},
+    {0x0100FDE6BB0E2000ULL, "Donkey Kong Bananza", "https://upload.wikimedia.org/wikipedia/en/0/01/Donkey_Kong_Bananza_updated_box_art.png"},
+    {0x01001CE75E3C2000ULL, "Mario Kart World", "https://upload.wikimedia.org/wikipedia/en/6/65/Mario_Kart_World_Cover_Artwork.png"},
+};
+inline const PortedGame* portedGame(u64 tid) {
+    for (const PortedGame& p : kPorted)
+        if (p.tid == (tid & ~0xFFFULL)) return &p;
+    return nullptr;
+}
+
 inline std::string gameName(u64 tid) {
+    if (const PortedGame* p = portedGame(tid)) return p->name;
     auto* data = static_cast<NsApplicationControlData*>(nlCalloc(1, sizeof(NsApplicationControlData))); // (147 KB)
     if (!data) return {};
     u64 size = 0;
@@ -438,8 +459,10 @@ inline std::string gameIcon(const Config& cfg, u64 tid) {
     if (cfg.appId.empty()) return {};
     auto it = known.find(tid);
     if (it != known.end()) return it->second;
-    char url[96];
-    std::snprintf(url, sizeof(url), "https://tinfoil.media/ti/%016lX/512/512/", static_cast<unsigned long>(tid & ~0xFFFULL));
+    char tinfoil[96];
+    std::snprintf(tinfoil, sizeof(tinfoil), "https://tinfoil.media/ti/%016lX/512/512/", static_cast<unsigned long>(tid & ~0xFFFULL));
+    const PortedGame* port = portedGame(tid);
+    const std::string url = port ? std::string(port->icon) : std::string(tinfoil);
     std::string path;
     const std::string body = api(cfg.token, "/applications/" + cfg.appId + "/external-assets",
                                  std::string("{\"urls\":[") + jsonText(url) + "]}");
