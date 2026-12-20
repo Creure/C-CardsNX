@@ -230,7 +230,7 @@ jobs:
           # HomeNX Toggle reads this to know which frontend build is installed.
           echo "build $HOMENX_BUILD" > dist/frontend/switch/CardsNX/homenx-build.txt
           # Its version to show (NXToggle: "v2.1"), from VERSION; updates still compare the build number.
-          if [ -s VERSION ]; then echo "v$(tr -d '[:space:]' < VERSION)" > dist/frontend/switch/CardsNX/homenx-version.txt; fi
+          if [ -s VERSION ]; then echo "v$(head -n1 VERSION | tr -d '\r\n')" > dist/frontend/switch/CardsNX/homenx-version.txt; fi
           mkdir -p out
           # HomeNX-full.zip: everything, for a fresh install. HomeNX-frontend.zip is
           # what the on-console updaters download: the same minus the parts that
@@ -274,7 +274,7 @@ jobs:
           gh api -X PATCH "repos/$R/releases/assets/$NEXT" -f name=HomeNX-frontend.zip >/dev/null
           gh release upload latest out/HomeNX-full.zip -R "$R" --clobber
           # The notes start with the version to show (NXToggle reads it: "Update to v2.1").
-          if [ -s VERSION ]; then gh release edit latest -R "$GITHUB_REPOSITORY" --notes "v$(tr -d '[:space:]' < VERSION)"; fi
+          if [ -s VERSION ]; then gh release edit latest -R "$GITHUB_REPOSITORY" --notes "v$(head -n1 VERSION | tr -d '\r\n')"; fi
           # Title last: NXToggle treats "... build N" as "zip N is ready".
           gh release edit latest -R "$GITHUB_REPOSITORY" --title "CardsNX build $HOMENX_BUILD"
 
@@ -291,7 +291,8 @@ jobs:
           # The daemon with its symbols, to name the addresses in a crash report.
           elf=$(find build -type f -name 'switchu-daemon' -o -type f -name 'switchu-daemon.elf' | head -1)
           if [ -n "$elf" ]; then cp "$elf" out/switchu-daemon.elf && gh release upload beta out/switchu-daemon.elf -R "$GITHUB_REPOSITORY" --clobber || true; fi
-          if [ "$GITHUB_REF_NAME" = steamos-style ]; then title="SmokeNX beta (build $HOMENX_BUILD)"; else title="CardsNX beta (build $HOMENX_BUILD, $GITHUB_REF_NAME)"; fi
+          ver=""; if [ -s VERSION ]; then ver="v$(head -n1 VERSION | tr -d '\r\n') "; fi  # "v2.5 QoL "
+          if [ "$GITHUB_REF_NAME" = steamos-style ]; then title="SmokeNX ${ver}beta (build $HOMENX_BUILD)"; else title="CardsNX ${ver}beta (build $HOMENX_BUILD, $GITHUB_REF_NAME)"; fi
           gh release edit beta -R "$GITHUB_REPOSITORY" --prerelease --title "$title"
 
   # Discord: "build N is out" and the update log, once both jobs published the

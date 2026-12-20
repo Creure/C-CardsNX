@@ -214,15 +214,11 @@ Scan it with your phone, on the same Wi-Fi as this Switch	Escanéalo con tu tel�
 Signing in...	Iniciando sesión...	Entrando...	Вход...	Connexion...	Anmeldung ...	Accesso in corso...	サインイン中...	正在登录...
 Not playing	Sin reproducir	Nada tocando	Ничего не играет	Aucune lecture	Keine Wiedergabe	Niente in riproduzione	再生していません	未在播放
 Nothing on Spotify	Nada en Spotify	Nada no Spotify	В Spotify ничего не играет	Rien sur Spotify	Nichts auf Spotify	Niente su Spotify	Spotifyで何も再生していません	Spotify上没有播放内容
-A signs in to Spotify	A inicia sesión en Spotify	A entra no Spotify	A — войти в Spotify	A pour se connecter à Spotify	A meldet bei Spotify an	A per accedere a Spotify	AでSpotifyにサインイン	按A登录Spotify
 HOME music	Música de HOME	Música do HOME	Музыка HOME	Musique HOME	HOME-Musik	Musica di HOME	HOMEの音楽	HOME音乐
 Song {n} of {total}	Canción {n} de {total}	Música {n} de {total}	Песня {n} из {total}	Chanson {n} sur {total}	Lied {n} von {total}	Brano {n} di {total}	{n}/{total}曲目	第{n}首，共{total}首
 Music is off: play to start it	La música está desactivada: reproduce para activarla	A música está desligada: toque para ligar	Музыка выключена: нажмите воспроизведение	La musique est coupée : lancez la lecture	Musik ist aus: Wiedergabe startet sie	La musica è spenta: premi play per avviarla	音楽はオフです。再生すると始まります	音乐已关闭：播放即可开启
-Play something in Spotify first	Primero reproduce algo en Spotify	Toque algo no Spotify primeiro	Сначала включите что-нибудь в Spotify	Lancez d'abord quelque chose sur Spotify	Spiel zuerst etwas in Spotify ab	Riproduci prima qualcosa su Spotify	先にSpotifyで何か再生してください	请先在Spotify中播放内容
 Playlist	Lista	Playlist	Плейлист	Playlist	Playlist	Playlist	プレイリスト	播放列表
-No device playing	Ningún dispositivo reproduciendo	Nenhum dispositivo tocando	Ни одно устройство не играет	Aucun appareil en lecture	Kein Gerät spielt	Nessun dispositivo in riproduzione	再生中のデバイスはありません	没有正在播放的设备
 Playing on {device}	Sonando en {device}	Tocando em {device}	Играет на {device}	Lecture sur {device}	Läuft auf {device}	In riproduzione su {device}	{device}で再生中	正在{device}上播放
-The buttons need Spotify Premium	Los botones necesitan Spotify Premium	Os botões precisam do Spotify Premium	Для кнопок нужен Spotify Premium	Les boutons nécessitent Spotify Premium	Die Tasten brauchen Spotify Premium	I pulsanti richiedono Spotify Premium	ボタン操作にはSpotify Premiumが必要です	按钮需要Spotify Premium
 Games start as {user} now.	Los juegos se inician ahora como {user}.	Os jogos agora iniciam como {user}.	Игры теперь запускаются от имени {user}.	Les jeux démarrent maintenant en tant que {user}.	Spiele starten jetzt als {user}.	I giochi ora si avviano come {user}.	ゲームは{user}で起動するようになりました。	现在以{user}的身份启动游戏。
 Playing	Jugando	Jogando	Играет	En jeu	Spielt	In gioco	プレイ中	正在游玩
 Add a user	Añadir un usuario	Adicionar um usuário	Добавить пользователя	Ajouter un utilisateur	Benutzer hinzufügen	Aggiungi un utente	ユーザーを追加	添加用户
@@ -469,7 +465,6 @@ Charging	Cargando	Carregando	Зарядка	En charge	Lädt	In carica	充電中	
 Hot	Caliente	Quente	Горячо	Chaud	Heiß	Caldo	高温	高温
 Warm	Templado	Morno	Тепло	Tiède	Warm	Tiepido	やや高温	偏热
 Optimal	Óptimo	Ideal	Норма	Optimal	Optimal	Ottimale	適温	正常
-Play signs in to Spotify	Reproducir inicia sesión en Spotify	Tocar entra no Spotify	Воспроизведение — вход в Spotify	Lecture pour se connecter à Spotify	Abspielen meldet bei Spotify an	Play per accedere a Spotify	再生でSpotifyにサインイン	按播放登录Spotify
 Sound Effects	Efectos de sonido	Efeitos sonoros	Звуковые эффекты	Effets sonores	Soundeffekte	Effetti sonori	効果音	音效
 Brightness	Brillo	Brilho	Яркость	Luminosité	Helligkeit	Luminosità	明るさ	亮度
 Airplane Mode	Modo avión	Modo avião	Режим полёта	Mode avion	Flugmodus	Modalità aereo	機内モード	飞行模式
@@ -497,7 +492,7 @@ Couldn't read the Hekate payload.	No se pudo leer el payload de Hekate.	Não foi
 The reboot didn't start.	El reinicio no empezó.	A reinicialização não começou.	Перезагрузка не началась.	Le redémarrage n'a pas commencé.	Der Neustart ist nicht losgegangen.	Il riavvio non è partito.	再起動できませんでした。	未能重启。
 Connect the Switch to Wi-Fi first.	Primero conecta la Switch al Wi-Fi.	Primeiro conecte o Switch ao Wi-Fi.	Сначала подключите Switch к Wi-Fi.	Connectez d'abord la Switch au Wi-Fi.	Verbinde die Switch zuerst mit dem WLAN.	Prima collega la Switch al Wi-Fi.	先にSwitchをWi-Fiにつないでください。	请先将Switch连接到Wi-Fi。
 The sign-in page couldn't start on this console.	La página de inicio de sesión no pudo iniciarse en esta consola.	A página de login não pôde iniciar neste console.	Страница входа не запустилась на этой консоли.	La page de connexion n'a pas pu démarrer sur cette console.	Die Anmeldeseite konnte auf dieser Konsole nicht starten.	La pagina di accesso non è partita su questa console.	この本体でサインインページを開始できませんでした。	登录页面无法在这台主机上启动。
-You didn't allow HomeNX on Spotify's page.	No permitiste HomeNX en la página de Spotify.	Você não permitiu o HomeNX na página do Spotify.	Вы не разрешили HomeNX на странице Spotify.	Vous n'avez pas autorisé HomeNX sur la page de Spotify.	Du hast HomeNX auf der Spotify-Seite nicht erlaubt.	Non hai autorizzato HomeNX nella pagina di Spotify.	SpotifyのページでHomeNXを許可しませんでした。	你没有在Spotify页面上允许HomeNX。
+You didn't allow CardsNX on Spotify's page.	No permitiste CardsNX en la página de Spotify.	Você não permitiu o CardsNX na página do Spotify.	Вы не разрешили CardsNX на странице Spotify.	Vous n'avez pas autorisé CardsNX sur la page de Spotify.	Du hast CardsNX auf der Spotify-Seite nicht erlaubt.	Non hai autorizzato CardsNX nella pagina di Spotify.	SpotifyのページでCardsNXを許可しませんでした。	你没有在Spotify页面上允许CardsNX。
 Spotify said: {error}	Spotify dijo: {error}	O Spotify disse: {error}	Ответ Spotify: {error}	Spotify a répondu : {error}	Spotify meldet: {error}	Spotify ha risposto: {error}	Spotifyからの応答: {error}	Spotify返回：{error}
 Spotify's answer couldn't be read (HTTP {code}).	No se pudo leer la respuesta de Spotify (HTTP {code}).	Não foi possível ler a resposta do Spotify (HTTP {code}).	Не удалось прочитать ответ Spotify (HTTP {code}).	Impossible de lire la réponse de Spotify (HTTP {code}).	Die Antwort von Spotify konnte nicht gelesen werden (HTTP {code}).	Impossibile leggere la risposta di Spotify (HTTP {code}).	Spotifyの応答を読み込めませんでした (HTTP {code})。	无法读取Spotify的响应 (HTTP {code})。
 Spotify couldn't be reached.	No se pudo conectar con Spotify.	Não foi possível acessar o Spotify.	Spotify недоступен.	Impossible de joindre Spotify.	Spotify ist nicht erreichbar.	Impossibile raggiungere Spotify.	Spotifyに接続できませんでした。	无法连接Spotify。
@@ -859,3 +854,14 @@ Sort	Ordenar	Ordenar	Сортировка	Trier	Sortieren	Ordina	並べ替え	�
 Grid	Cuadrícula	Grade	Сетка	Grille	Raster	Griglia	グリッド	网格
 Online	En línea		В сети	En ligne			オンライン	在线
 Offline	Sin conexión		Не в сети	Hors ligne			オフライン	离线
+Spotify: what plays on your phone, computer or speaker, with its buttons	Spotify: lo que suena en tu teléfono, ordenador o altavoz, con sus botones	Spotify: o que toca no celular, computador ou caixa de som, com os botões	Spotify: то, что играет на телефоне, компьютере или колонке, с кнопками	Spotify : ce qui joue sur votre téléphone, ordinateur ou enceinte, avec ses boutons	Spotify: was auf Handy, Computer oder Lautsprecher läuft, mit Tasten	Spotify: ciò che suona su telefono, computer o altoparlante, con i suoi pulsanti	Spotify: スマホやパソコン、スピーカーで再生中の曲をボタンで操作	Spotify：手机、电脑或音箱上正在播放的内容，可用按钮控制
+Signed out of Spotify	Sesión de Spotify cerrada	Saiu do Spotify	Выход из Spotify выполнен	Déconnecté de Spotify	Von Spotify abgemeldet	Disconnesso da Spotify	Spotifyからサインアウトしました	已退出Spotify
+Signed in (A signs out)	Sesión iniciada (A la cierra)	Conectado (A para sair)	Вход выполнен (A — выйти)	Connecté (A pour se déconnecter)	Angemeldet (A meldet ab)	Accesso eseguito (A per uscire)	サインイン中（Aでサインアウト）	已登录（按A退出）
+Sign in	Iniciar sesión	Entrar	Войти	Se connecter	Anmelden	Accedi	サインイン	登录
+Resize and crop the background	Cambiar tamaño y recortar el fondo	Redimensionar e cortar o fundo	Размер и обрезка фона	Redimensionner et recadrer le fond	Hintergrund skalieren und zuschneiden	Ridimensiona e ritaglia lo sfondo	背景のサイズ変更と切り抜き	调整背景大小和裁剪
+Resize and crop the card picture	Cambiar tamaño y recortar la imagen de la tarjeta	Redimensionar e cortar a imagem do cartão	Размер и обрезка картинки карточки	Redimensionner et recadrer l'image de la carte	Kartenbild skalieren und zuschneiden	Ridimensiona e ritaglia l'immagine della scheda	カード画像のサイズ変更と切り抜き	调整卡片图片大小和裁剪
+The stick, the D-pad or a finger moves it. The dim part is cut off.	El stick, la cruceta o un dedo la mueven. La parte oscura se recorta.	O analógico, o direcional ou um dedo a movem. A parte escura é cortada.	Стик, крестовина или палец двигают её. Тёмная часть обрезается.	Le stick, la croix ou un doigt la déplace. La partie sombre est coupée.	Stick, Steuerkreuz oder Finger verschieben es. Der dunkle Teil wird abgeschnitten.	Lo stick, la croce o un dito la spostano. La parte scura viene tagliata.	スティック、十字ボタン、指で動かせます。暗い部分は切り取られます。	用摇杆、十字键或手指移动。暗的部分会被裁掉。
+Paused	En pausa	Pausado	Пауза	En pause	Pausiert	In pausa	一時停止中	已暂停
+Repeat	Repetir	Repetir	Повтор	Répéter	Wiederholen	Ripeti	リピート	重复
+Repeat one	Repetir una	Repetir uma	Повтор одной	Répéter une	Eine wiederholen	Ripeti uno	1曲リピート	单曲循环
+Volume {n}%	Volumen {n}%	Volume {n}%	Громкость {n}%	Volume {n} %	Lautstärke {n}%	Volume {n}%	音量 {n}%	音量 {n}%

@@ -320,10 +320,12 @@ void drawCover(nxui::Renderer& r, const nxui::Texture* tex, const nxui::Rect& ds
     const float top = static_cast<float>(tex->height()) * trimTop;
     const float th = static_cast<float>(tex->height()) * (1.f - trimTop - trimBottom);
     const float scale = std::max(dst.width / tw, dst.height / th) * zoom;
-    const float sw = dst.width / scale, sh = dst.height / scale;
+    const float vw = std::min(dst.width, tw * scale), vh = std::min(dst.height, th * scale); // (smaller: all of it)
+    const float sw = vw / scale, sh = vh / scale;
     const nxui::Rect src{(tw - sw) * (0.5f + panX), top + (th - sh) * (0.5f + panY), sw, sh};
-    if (radius > 0.f) r.drawTextureSubRounded(tex, src, dst, radius, tint);
-    else r.drawTextureSub(tex, src, dst, tint);
+    const nxui::Rect at{dst.x + (dst.width - vw) * (0.5f - panX), dst.y + (dst.height - vh) * (0.5f - panY), vw, vh};
+    if (radius > 0.f) r.drawTextureSubRounded(tex, src, at, std::min(radius, std::min(vw, vh) * 0.5f), tint);
+    else r.drawTextureSub(tex, src, at, tint);
 }
 
 // The companion web app (homenx.pages.dev/app): on or off, and the key of its relay room
@@ -1211,6 +1213,7 @@ bool CardsActivity::wantsFullRate() const {
     if (m_time - m_pictureInAt < 0.4f) return true; // cards fade in 0.35 s, thumbnails 0.2 s
     if (!m_notice.title.empty()) return true;       // it slides in, counts down and fades
     if (m_messageFor > 0.f) return true;
+    if (m_spotifyOpen || m_spQrOpen) return true; // (the song's time moves; the sign-in waits for the phone)
     if (m_video && !m_video->paused()) return true; // a video playing: every frame (untouched, HOME slowed to 20 then 1 a second)
     if (m_musicOpen && (switubeOn() ? m_sp.playing : m_settings.music && !m_audio.paused()))
         return true; // the spectrum and the spinning record follow the music
@@ -3387,9 +3390,11 @@ void CardsActivity::pumpDaemon() {
 // Everything open closes; true if something was.
 bool CardsActivity::closeEverything(bool preserveMusicConnection) {
     bool any = !m_menu.empty() || m_notifOpen || m_sheetOpen || m_moving || m_quickOpen || m_powerOpen || m_dotsOpen
-            || m_optOpen || m_pickOpen || m_musicOpen || m_switubeBrowseOpen || m_qrOpen || m_task != Task::None || m_trophyOpen || m_profileOpen || m_gridOpen || m_fitOpen;
+            || m_optOpen || m_pickOpen || m_musicOpen || m_switubeBrowseOpen || m_qrOpen || m_spotifyOpen || m_spQrOpen || m_task != Task::None || m_trophyOpen || m_profileOpen || m_gridOpen || m_fitOpen;
     m_trophyOpen = m_profileOpen = m_gridOpen = m_fitOpen = false;
     m_qrOpen = false;
+    closeSpotifyQr();
+    closeSpotify();
     if (!preserveMusicConnection && (m_switubeBrowseOpen || m_musicOpen)) {
         // Cancel browse/network work before returning focus to the game. Playback itself
         // belongs to the resident media service and is deliberately left running.
@@ -4650,9 +4655,9 @@ void CardsActivity::openOptions() {
         pictures.back().glyph = "copy";
         pictures.push_back(action("Background picture", [this, g]() { openTitlePicker(g, false, {}, true); }));
         pictures.back().glyph = "sun";
-        pictures.push_back(action("Fit the card picture", [this, g]() { openFit(g, false); }));
+        pictures.push_back(action("Resize and crop the card picture", [this, g]() { openFit(g, false); }));
         pictures.back().glyph = "photo";
-        pictures.push_back(action("Fit the background", [this, g]() { openFit(g, true); }));
+        pictures.push_back(action("Resize and crop the background", [this, g]() { openFit(g, true); }));
         pictures.back().glyph = "photo";
         if (g.homebrew) { // a port looks like a game: a cover, as a game's card
             const std::string key = g.path.empty() ? idText(g.id) : g.path;
@@ -7011,6 +7016,10 @@ bool CardsActivity::quickTouch() {
 }
 
 void CardsActivity::openMusic() {
+    if (spotifyOn()) { // (the Spotify remote has its own screen)
+        openSpotify();
+        return;
+    }
     m_musicOpen = true;
     m_musicIn = m_settings.motion ? 0.f : 1.f;
     m_musicZone = 0;
@@ -7255,6 +7264,232 @@ void CardsActivity::drawReturn(nxui::Renderer& r) {
     if (!games().empty()) cardRect(sel(), card, chosen);
     const nxui::Rect at{card.x * e, card.y * e, 1280.f + (card.width - 1280.f) * e, 720.f + (card.height - 720.f) * e};
     drawCover(r, m_returnTex.get(), at, kCardRadius * e, kWhite.withAlpha(1.f - easeIn(t)));
+}
+
+bool CardsActivity::spotifyOn() const {
+#ifdef SWITCHU_MENU
+    return m_settings.spotify;
+#else
+    return false;
+#endif
+}
+
+void CardsActivity::openSpotify() {
+#ifdef SWITCHU_MENU
+    m_spotify.start();
+    if (!m_spotify.signedIn()) { // the sign-in, straight away
+        signInSpotify();
+        return;
+    }
+    m_spotify.setWatching(true);
+    m_spNow = m_spotify.now();
+    m_spotifyOpen = true;
+    m_spotifyIn = m_settings.motion ? 0.f : 1.f;
+    m_audio.play("show_modal");
+#endif
+}
+
+void CardsActivity::closeSpotify() {
+    if (!m_spotifyOpen) return;
+    m_spotifyOpen = false;
+#ifdef SWITCHU_MENU
+    m_spotify.setWatching(false);
+#endif
+    m_audio.play("hide_modal");
+}
+
+// The remote: A play / pause, left and right (or L and R) the song before and after, up and down the
+// volume, X shuffle, Y repeat, B closes.
+void CardsActivity::updateSpotify(float dt) {
+#ifdef SWITCHU_MENU
+    m_spotifyIn = std::min(1.f, m_spotifyIn + dt * 5.f);
+    const int dragged = m_spNow.volume;
+    m_spNow = m_spotify.now();
+    std::vector<std::uint8_t> px;
+    int w = 0, h = 0;
+    if (m_spotify.takeCover(px, w, h) && !px.empty()) {
+        m_spCover = std::make_unique<nxui::Texture>();
+        if (!m_spCover->loadFromPixels(app().gpu(), app().renderer(), px.data(), w, h)) m_spCover.reset();
+    }
+    const std::string error = m_spotify.takeError();
+    if (!error.empty()) say(error);
+    auto& in = app().input();
+    using B = nxui::Button;
+    if (in.isDown(B::B) || in.isDown(B::Plus)) {
+        closeSpotify();
+        return;
+    }
+    auto send = [&](Spotify::Cmd c, int value = 0) {
+        m_spotify.command(c, value);
+        m_spNow = m_spotify.now(); // its guess, at once
+        m_audio.play("navigation");
+    };
+    if (in.isDown(B::A)) send(Spotify::Cmd::PlayPause);
+    if (in.isDown(B::DLeft) || in.isDown(B::LStickL) || in.isDown(B::L)) send(Spotify::Cmd::Previous);
+    if (in.isDown(B::DRight) || in.isDown(B::LStickR) || in.isDown(B::R)) send(Spotify::Cmd::Next);
+    if (in.isDown(B::X)) send(Spotify::Cmd::Shuffle);
+    if (in.isDown(B::Y)) send(Spotify::Cmd::Repeat);
+    const int vol = dragged >= 0 ? dragged : 50;
+    if (in.isDown(B::DUp) || in.isDown(B::LStickU)) send(Spotify::Cmd::Volume, std::min(100, vol + 10));
+    if (in.isDown(B::DDown) || in.isDown(B::LStickD)) send(Spotify::Cmd::Volume, std::max(0, vol - 10));
+#endif
+}
+
+void CardsActivity::drawSpotify(nxui::Renderer& r) {
+#ifdef SWITCHU_MENU
+    if (!m_spotifyOpen) return;
+    const float a = easeOut(m_spotifyIn);
+    r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.55f * a));
+    const nxui::Rect card{240.f, 150.f + 24.f * (1.f - a), 800.f, 420.f};
+    frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.92f * a));
+    r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
+    const nxui::Color spGreen(0.114f, 0.725f, 0.329f, a); // (Spotify's green)
+    icon(r, "music", card.x + 46.f, card.y + 46.f, 28.f, spGreen);
+    textMid(r, m_fTitle, "Spotify", card.x + 72.f, card.y + 46.f, kWhite.withAlpha(a));
+    const std::string hint = "B Close";
+    textMid(r, m_fBody, hint, card.x + card.width - 36.f - measured(m_fBody, hint).x, card.y + 46.f, kMuted.withAlpha(0.8f * a));
+    // The cover on the left, the song on the right.
+    const nxui::Rect cover{card.x + 40.f, card.y + 96.f, 260.f, 260.f};
+    if (m_spCover && m_spCover->valid() && m_spNow.active) r.drawTextureRounded(m_spCover.get(), cover, 18.f, kWhite.withAlpha(a));
+    else {
+        r.drawRoundedRect(cover, nxui::Color(1.f, 1.f, 1.f, 0.08f * a), 18.f);
+        icon(r, "music", cover.x + cover.width * 0.5f, cover.y + cover.height * 0.5f, 64.f, kMuted.withAlpha(a));
+    }
+    const float tx = cover.x + cover.width + 36.f, tw = card.x + card.width - 40.f - tx;
+    if (!m_spNow.active) {
+        textMid(r, m_fLabel, fit(m_fLabel, tr("Nothing on Spotify"), tw), tx, cover.y + 40.f, kWhite.withAlpha(a));
+        textMid(r, m_fBody, fit(m_fBody, tr("Start Spotify on your phone or computer first."), tw), tx, cover.y + 80.f, kMuted.withAlpha(a));
+    } else {
+        textMid(r, m_fTitle, fit(m_fTitle, m_spNow.track, tw), tx, cover.y + 34.f, kWhite.withAlpha(a));
+        textMid(r, m_fLabel, fit(m_fLabel, m_spNow.artist, tw), tx, cover.y + 76.f, kMuted.withAlpha(a));
+        if (!m_spNow.device.empty())
+            textMid(r, m_fBody, fit(m_fBody, trf("Playing on {device}", {m_spNow.device}), tw), tx, cover.y + 112.f, spGreen);
+        // Where it is in the song (it moves on from what Spotify last said).
+        float at = static_cast<float>(m_spNow.progressMs) / 1000.f;
+        if (m_spNow.playing && m_spNow.at) at += static_cast<float>(armTicksToNs(armGetSystemTick() - m_spNow.at)) / 1e9f;
+        const float dur = std::max(1.f, static_cast<float>(m_spNow.durationMs) / 1000.f);
+        at = std::min(at, dur);
+        const nxui::Rect bar{tx, cover.y + 160.f, tw, 6.f};
+        r.drawRoundedRect(bar, nxui::Color(1.f, 1.f, 1.f, 0.15f * a), 3.f);
+        r.drawRoundedRect({bar.x, bar.y, bar.width * at / dur, bar.height}, spGreen, 3.f);
+        auto mmss = [](float s) {
+            char b[16];
+            std::snprintf(b, sizeof(b), "%d:%02d", static_cast<int>(s) / 60, static_cast<int>(s) % 60);
+            return std::string(b);
+        };
+        textMid(r, m_fBody, mmss(at), tx, bar.y + 24.f, kMuted.withAlpha(a), 0.9f);
+        const std::string end = mmss(dur);
+        textMid(r, m_fBody, end, bar.x + bar.width - measured(m_fBody, end).x * 0.9f, bar.y + 24.f, kMuted.withAlpha(a), 0.9f);
+        // What's on: shuffle, repeat, the volume.
+        std::string state = m_spNow.playing ? tr("Playing") : tr("Paused");
+        if (m_spNow.shuffle) state += "   " + tr("Shuffle");
+        if (m_spNow.repeat) state += "   " + std::string(m_spNow.repeat == 2 ? tr("Repeat one") : tr("Repeat"));
+        if (m_spNow.volume >= 0) state += "   " + trf("Volume {n}%", {std::to_string(m_spNow.volume)});
+        textMid(r, m_fBody, fit(m_fBody, state, tw), tx, bar.y + 62.f, kWhite.withAlpha(0.85f * a));
+    }
+    const std::string keys = m_spNow.active ? "A Play / Pause    < >  Songs    Up / Down  Volume    X Shuffle    Y Repeat" : "B Close";
+    textMid(r, m_fBody, fit(m_fBody, keys, card.width - 80.f), card.x + 40.f, card.y + card.height - 36.f, kMuted.withAlpha(a));
+#else
+    (void)r;
+#endif
+}
+
+void CardsActivity::signInSpotify() {
+#ifdef SWITCHU_MENU
+    m_spotify.start();
+    std::string error;
+    const std::string link = m_spotify.beginLogin(readConsoleSettings().ip, error);
+    if (link.empty()) {
+        say(error);
+        return;
+    }
+    const qrcodegen::QrCode qr = qrcodegen::QrCode::encodeText(link.c_str(), qrcodegen::QrCode::Ecc::MEDIUM);
+    m_spQrText = link;
+    m_spQrSize = qr.getSize();
+    m_spQr.assign(static_cast<size_t>(m_spQrSize * m_spQrSize), 0);
+    for (int y = 0; y < m_spQrSize; ++y)
+        for (int x = 0; x < m_spQrSize; ++x) m_spQr[static_cast<size_t>(y * m_spQrSize + x)] = qr.getModule(x, y) ? 1 : 0;
+    m_sheetOpen = false;
+    m_spQrOpen = true;
+    m_audio.play("show_modal");
+#endif
+}
+
+void CardsActivity::closeSpotifyQr() {
+    if (!m_spQrOpen) return;
+    m_spQrOpen = false;
+#ifdef SWITCHU_MENU
+    m_spotify.cancelLogin();
+#endif
+    m_audio.play("hide_modal");
+}
+
+void CardsActivity::updateSpotifyQr() {
+#ifdef SWITCHU_MENU
+    const Spotify::Login state = m_spotify.login();
+    if (state == Spotify::Login::Done) {
+        m_spQrOpen = false;
+        m_settings.spotify = true; // signed in: it's the music player now
+        m_settings.switube = false;
+        m_audio.setMusic(homeMusic(), m_settings.musicVolume);
+        m_settings.save();
+        m_audio.play("activation");
+        say("Signed in: Spotify is in the music player now");
+        return;
+    }
+    auto& in = app().input();
+    using B = nxui::Button;
+    if (in.isDown(B::B) || in.isDown(B::Plus) || (state == Spotify::Login::Failed && in.isDown(B::A))) closeSpotifyQr();
+#endif
+}
+
+void CardsActivity::drawSpotifyQr(nxui::Renderer& r) {
+#ifdef SWITCHU_MENU
+    if (!m_spQrOpen) return;
+    r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.55f));
+    const nxui::Rect card{330.f, 110.f, 620.f, 490.f};
+    frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.92f));
+    r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f), 34.f, 1.5f);
+    icon(r, "music", card.x + 46.f, card.y + 46.f, 28.f, kWhite);
+    textMid(r, m_fTitle, "Sign in to Spotify", card.x + 72.f, card.y + 46.f, kWhite);
+    const std::string hint = "B Close";
+    textMid(r, m_fBody, hint, card.x + card.width - 36.f - measured(m_fBody, hint).x, card.y + 46.f, kMuted.withAlpha(0.8f));
+    // The code: dark squares on white, each row's runs as one rect.
+    const nxui::Rect qa{640.f - 140.f, card.y + 96.f, 280.f, 280.f};
+    r.drawRoundedRect(qa, kWhite, 16.f);
+    if (m_spQrSize > 0) {
+        const float cell = std::floor(qa.width / (static_cast<float>(m_spQrSize) + 6.f));
+        const float ox = qa.x + std::floor((qa.width - cell * m_spQrSize) * 0.5f);
+        const float oy = qa.y + std::floor((qa.height - cell * m_spQrSize) * 0.5f);
+        for (int y = 0; y < m_spQrSize; ++y) {
+            int run = -1;
+            for (int x = 0; x <= m_spQrSize; ++x) {
+                const bool on = x < m_spQrSize && m_spQr[static_cast<size_t>(y * m_spQrSize + x)];
+                if (on && run < 0) run = x;
+                if (!on && run >= 0) {
+                    r.drawRect({ox + run * cell, oy + y * cell, (x - run) * cell, cell}, nxui::Color(0.f, 0.f, 0.f, 1.f));
+                    run = -1;
+                }
+            }
+        }
+    }
+    const Spotify::Login state = m_spotify.login();
+    std::string line = "Scan it with your phone, on the same Wi-Fi as this Switch";
+    nxui::Color tone = kMuted;
+    if (state == Spotify::Login::Exchanging) {
+        line = "Signing in...";
+        tone = kWhite;
+    } else if (state == Spotify::Login::Failed) {
+        line = m_spotify.loginError();
+        tone = kRed;
+    }
+    line = fit(m_fBody, line, card.width - 60.f);
+    textMid(r, m_fBody, line, 640.f - measured(m_fBody, line).x * 0.5f, qa.y + qa.height + 34.f, tone);
+    textMid(r, m_fBody, m_spQrText, 640.f - measured(m_fBody, m_spQrText).x * 0.425f, qa.y + qa.height + 70.f,
+            kMuted.withAlpha(0.7f), 0.85f);
+#else
+    (void)r;
+#endif
 }
 
 bool CardsActivity::switubeOn() const {
@@ -8238,12 +8473,29 @@ void CardsActivity::buildSettings() {
 
     Section sound{"Sound", "music", {}};
 #ifdef SWITCHU_MENU
-    sound.rows.push_back(choice("Music player", [this]() { return std::string(m_settings.switube ? "YouTube Music" : "HOME music"); },
-        [this, save](int) {
-            m_settings.switube = !m_settings.switube;
+    m_spotify.start(); // (reads its sign-in)
+    sound.rows.push_back(choice("Music player", [this]() {
+            return std::string(spotifyOn() ? "Spotify" : m_settings.switube ? "YouTube Music" : "HOME music");
+        },
+        [this, save](int) { // HOME music, YouTube Music, Spotify, round again
+            if (spotifyOn()) m_settings.spotify = m_settings.switube = false;
+            else if (m_settings.switube) m_settings.switube = false, m_settings.spotify = true;
+            else m_settings.switube = true;
             m_audio.setMusic(homeMusic(), m_settings.musicVolume);
             save();
         }, "Downloads can keep playing while you play a game."));
+    MenuItem spotifyAccount = action("Spotify", [this]() {
+        if (!m_spotify.signedIn()) {
+            signInSpotify();
+            return;
+        }
+        m_spotify.signOut();
+        m_spNow = Spotify::Now{};
+        say("Signed out of Spotify");
+    });
+    spotifyAccount.value = [this]() { return std::string(m_spotify.signedIn() ? "Signed in (A signs out)" : "Sign in"); };
+    spotifyAccount.detail = "Spotify: what plays on your phone, computer or speaker, with its buttons";
+    sound.rows.push_back(std::move(spotifyAccount));
     sound.rows.push_back(action("Browse YouTube Music", [this, save]() {
         m_settings.switube = true;
         m_audio.setMusic(homeMusic(), m_settings.musicVolume);
@@ -10244,6 +10496,16 @@ bool CardsActivity::handleTouch() {
         closeCompanionQr();
         return true;
     }
+    if (m_spQrOpen || m_spotifyOpen) { // Spotify: a tap beside its card closes it
+        if (!in.touchUp()) return in.isTouching();
+        const float x = in.touchX(), y = in.touchY();
+        const nxui::Rect card = m_spQrOpen ? nxui::Rect{330.f, 110.f, 620.f, 490.f} : nxui::Rect{240.f, 150.f, 800.f, 420.f};
+        if (!card.contains(x, y)) m_spQrOpen ? closeSpotifyQr() : closeSpotify();
+#ifdef SWITCHU_MENU
+        else if (m_spotifyOpen && m_spNow.active) m_spotify.command(Spotify::Cmd::PlayPause); // (a tap on it: play / pause)
+#endif
+        return true;
+    }
     const float x = in.touchX(), y = in.touchY();
     auto inCircle = [&](float cx, float cy, float r) { return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r; };
     // Where a row was tapped: a toggle flips, a choice steps (left half back,
@@ -11486,6 +11748,14 @@ void CardsActivity::onUpdate(float dt) {
         }
         return;
     }
+    if (m_spQrOpen) { // Spotify's sign-in code (over Settings)
+        updateSpotifyQr();
+        return;
+    }
+    if (m_spotifyOpen) { // the Spotify remote
+        updateSpotify(dt);
+        return;
+    }
     if (m_qrOpen) { // the companion app's code (over Settings)
         updateCompanionQr();
         return;
@@ -11721,6 +11991,8 @@ void CardsActivity::draw(nxui::Renderer& r) {
     drawTrophies(r);
     drawProfile(r);
     drawCompanionQr(r);
+    drawSpotify(r);
+    drawSpotifyQr(r);
 #ifdef SWITCHU_MENU
     drawNews(r);
 #endif
@@ -14757,8 +15029,20 @@ void CardsActivity::updateFit() {
     const float step = 0.006f / m_fitZoom;
     m_fitX = std::clamp(m_fitX + dx * step, -.5f, .5f);
     m_fitY = std::clamp(m_fitY + dy * step, -.5f, .5f);
+    // A finger drags the picture (it follows the finger).
+    if (in.isTouching()) {
+        const float tx = in.touchX(), ty = in.touchY();
+        if (m_fitDragging) {
+            const float w = m_fitBg ? 832.f : 220.f, h = m_fitBg ? 468.f : 312.f;
+            m_fitX = std::clamp(m_fitX - (tx - m_fitTouchX) / (w * std::max(1.f, m_fitZoom)), -.5f, .5f);
+            m_fitY = std::clamp(m_fitY - (ty - m_fitTouchY) / (h * std::max(1.f, m_fitZoom)), -.5f, .5f);
+        }
+        m_fitDragging = true;
+        m_fitTouchX = tx;
+        m_fitTouchY = ty;
+    } else m_fitDragging = false;
     if (in.isHeld(B::R) || in.isHeld(B::ZR)) m_fitZoom = std::min(4.f, m_fitZoom * 1.012f);
-    if (in.isHeld(B::L) || in.isHeld(B::ZL)) m_fitZoom = std::max(1.f, m_fitZoom / 1.012f);
+    if (in.isHeld(B::L) || in.isHeld(B::ZL)) m_fitZoom = std::max(0.25f, m_fitZoom / 1.012f); // (under 100%: all of it, smaller)
 }
 
 void CardsActivity::drawFit(nxui::Renderer& r) {
@@ -14779,18 +15063,27 @@ void CardsActivity::drawFit(nxui::Renderer& r) {
     if (!tex && !m_fitBg && th != m_thumbs.end() && th->second.tex) tex = th->second.tex.get();
     const nxui::Rect at = m_fitBg ? nxui::Rect{224.f, 96.f, 832.f, 468.f} : nxui::Rect{530.f, 92.f, 220.f, 312.f};
     const float radius = m_fitBg ? 20.f : kCardRadius;
-    if (tex) drawCover(r, tex, at, radius, kWhite.withAlpha(a), box ? 0.125f : 0.f, 0.f, m_fitZoom, m_fitX, m_fitY);
-    else {
+    if (tex) {
+        // The whole picture, dim: the part outside the frame is what gets cut off.
+        const float trim = box ? 0.125f : 0.f;
+        const float tw = static_cast<float>(tex->width()), top = static_cast<float>(tex->height()) * trim;
+        const float th = static_cast<float>(tex->height()) - top;
+        const float scale = std::max(at.width / tw, at.height / th) * m_fitZoom, iw = tw * scale, ih = th * scale;
+        const float x0 = iw >= at.width ? at.x - (iw - at.width) * (0.5f + m_fitX) : at.x + (at.width - iw) * (0.5f - m_fitX);
+        const float y0 = ih >= at.height ? at.y - (ih - at.height) * (0.5f + m_fitY) : at.y + (at.height - ih) * (0.5f - m_fitY);
+        r.drawTextureSub(tex, {0.f, top, tw, th}, {x0, y0, iw, ih}, kWhite.withAlpha(0.28f * a));
+        drawCover(r, tex, at, radius, kWhite.withAlpha(a), trim, 0.f, m_fitZoom, m_fitX, m_fitY);
+    } else {
         r.drawRoundedRect(at, nxui::Color(0.28f, 0.31f, 0.40f, 0.85f * a), radius);
         textMid(r, m_fBody, tr("The picture isn't here yet"), at.x + 20.f, at.y + at.height * 0.5f, kMuted.withAlpha(a));
     }
     r.drawRoundedRectOutline(at, kWhite.withAlpha(0.9f * a), radius, 2.f);
-    const std::string title = tr(m_fitBg ? "Fit the background" : "Fit the card picture");
+    const std::string title = tr(m_fitBg ? "Resize and crop the background" : "Resize and crop the card picture");
     textMid(r, m_fTitle, title, 640.f - measured(m_fTitle, title).x * 0.5f, 52.f, kWhite.withAlpha(a));
     char size[24];
     std::snprintf(size, sizeof(size), "%d%%", static_cast<int>(std::lround(m_fitZoom * 100.f)));
     textMid(r, m_fBody, size, 640.f - measured(m_fBody, size).x * 0.5f, at.y + at.height + 30.f, kMuted.withAlpha(a));
-    const std::string how = tr("The stick or the D-pad moves it");
+    const std::string how = tr("The stick, the D-pad or a finger moves it. The dim part is cut off.");
     textMid(r, m_fBody, how, 640.f - measured(m_fBody, how).x * 0.5f, at.y + at.height + 64.f, kMuted.withAlpha(0.8f * a));
     drawHints(r, 1216.f, 670.f, {{"L R", "Size"}, {"Y", "Reset"}, {"A", "Keep"}, {"B", "Cancel"}}, a);
 }

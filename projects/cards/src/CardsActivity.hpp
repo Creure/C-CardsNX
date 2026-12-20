@@ -6,6 +6,7 @@
 #include "Settings.hpp"
 #include <switchu/lock_screen_policy.hpp>
 #include "Switube.hpp"
+#include "Spotify.hpp"
 
 #include <nxui/Activity.hpp>
 #include <nxui/core/Font.hpp>
@@ -84,7 +85,8 @@ private:
     // + > Pictures > Fit: a card's or background's picture moved and sized by hand.
     bool m_fitOpen = false, m_fitBg = false;
     std::uint64_t m_fitId = 0;
-    float m_fitZoom = 1.f, m_fitX = 0.f, m_fitY = 0.f, m_fitIn = 0.f;
+    float m_fitZoom = 1.f, m_fitX = 0.f, m_fitY = 0.f, m_fitIn = 0.f, m_fitTouchX = 0.f, m_fitTouchY = 0.f;
+    bool m_fitDragging = false;
     Settings::PictureFit fitOf(std::uint64_t id, bool background) const;
     void openFit(const Game& g, bool background);
     void updateFit();
@@ -403,7 +405,22 @@ private:
     void musicControl(int col); // shuffle, previous, play / pause, next, repeat
     // Switube's background service in the music screen and Quick Settings.
     bool switubeOn() const;
-    bool homeMusic() const { return m_settings.music && !switubeOn() && !m_sp.playing; }
+    bool homeMusic() const { return m_settings.music && !switubeOn() && !spotifyOn() && !m_sp.playing; }
+    // The Spotify remote: what plays on your phone, computer or speaker, and its buttons (Settings > Sound).
+    bool spotifyOn() const;
+    void openSpotify();
+    void closeSpotify();
+    void updateSpotify(float dt);
+    void drawSpotify(nxui::Renderer& r);
+    void signInSpotify();
+    void closeSpotifyQr();
+    void updateSpotifyQr();
+    void drawSpotifyQr(nxui::Renderer& r);
+    bool m_spotifyOpen = false, m_spQrOpen = false;
+    float m_spotifyIn = 1.f;
+    std::string m_spQrText;
+    std::vector<std::uint8_t> m_spQr;
+    int m_spQrSize = 0;
     void switubeDo(Switube::Cmd c, int value = 0);
     float switubePos() const;
     void updateSwitube();
@@ -427,6 +444,9 @@ private:
     float m_sheetRepeat = 0.f, m_sheetDragY = 0.f, m_sheetDragFrom = 0.f;
     bool m_sheetDragging = false, m_sheetFree = false;
 #ifdef SWITCHU_MENU
+    Spotify m_spotify;
+    Spotify::Now m_spNow;
+    std::unique_ptr<nxui::Texture> m_spCover;
     Switube m_switube;
     bool m_spWatch = false;
     std::string m_switubeQuery;
