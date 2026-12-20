@@ -6530,9 +6530,9 @@ void CardsActivity::runDotsSteam(int row) {
 // SteamOS's menu: a dark panel down the left, you at the top, then the pages and everything else as rows.
 void CardsActivity::drawDotsSteam(nxui::Renderer& r) {
     const float a = easeOut(m_dotsIn);
-    r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.4f * a));
-    const nxui::Rect p{12.f - 340.f * (1.f - a), 12.f, 310.f, 648.f};
-    frost(r, p, 26.f, nxui::Color(0.08f, 0.09f, 0.12f, 0.96f * a));
+    r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.55f * a));
+    const nxui::Rect p{12.f - 340.f * (1.f - a), 12.f, 310.f, 696.f};
+    r.drawRoundedRect(p, nxui::Color(0.075f, 0.086f, 0.11f, a), 26.f); // (solid: nothing shows through)
     const float face = 44.f;
     const nxui::Rect faceRect{p.x + 20.f, p.y + 20.f, face, face};
     if (m_avatar && m_avatar->valid()) r.drawTextureRounded(m_avatar.get(), faceRect, face * 0.5f, kWhite.withAlpha(a));
@@ -9338,7 +9338,8 @@ void CardsActivity::drawMessage(nxui::Renderer& r) {
         }
         const float w = std::max(measured(m_fBody, first).x, measured(m_fBody, second).x) + 44.f;
         const float h = second.empty() ? 42.f : 68.f;
-        const nxui::Rect pill{640.f - w * 0.5f, 450.f + 10.f * (1.f - a) - (h - 42.f) * 0.5f - (m_moving ? 52.f : 0.f), w, h};
+        const float midY = steam() ? 96.f : 450.f; // (SteamOS: under the top bar, not on the row of cards)
+        const nxui::Rect pill{640.f - w * 0.5f, midY + 10.f * (1.f - a) - (h - 42.f) * 0.5f - (m_moving ? 52.f : 0.f), w, h};
         if (m3()) { // Material 3: a snackbar, the surface's colours the other way round
             r.drawRoundedRect(pill, m_m3.onSurface.withAlpha(a), 10.f);
         } else {
@@ -11531,7 +11532,7 @@ void CardsActivity::onUpdate(float dt) {
                 std::vector<int> order{kTopMenu};
                 if (!topHidden(kTopDiscord)) order.push_back(kTopDiscord);
                 if (!topHidden(kTopBell)) order.push_back(kTopBell);
-                if (m_settings.players) order.push_back(kTopPlayers);
+                if (m_settings.players && m_playersTotal >= 0) order.push_back(kTopPlayers);
                 order.push_back(kTopUser);
                 const int at = static_cast<int>(std::find(order.begin(), order.end(), m_topSel) - order.begin());
                 const int next = order[(size_t)std::clamp(at + move, 0, static_cast<int>(order.size()) - 1)];
@@ -12235,9 +12236,10 @@ void CardsActivity::drawTopBarSteam(nxui::Renderer& r, float a) {
         glyph("sdcard", x - 13.f, 24.f);
         x -= 26.f + 22.f;
     }
-    if (m_settings.players) { // Nextendo: players online
+    m_playersHit = {};
+    if (m_settings.players && m_playersTotal >= 0) { // Nextendo: players online (left out until counted: it said "?")
         const float right = x;
-        text(m_playersTotal < 0 ? std::string("?") : std::to_string(m_playersTotal), 1.f);
+        text(std::to_string(m_playersTotal), 1.f);
         glyph("friends", x - 17.f, 28.f);
         x -= 32.f;
         m_playersHit = {x - 6.f, y - 22.f, right - x + 12.f, 44.f};
@@ -12424,6 +12426,15 @@ bool CardsActivity::cardRect(int index, nxui::Rect& card, float& chosen) {
             card.x = kM3Left;
         }
         if (card.x + card.width > kM3CardsRight) card.width = kM3CardsRight - card.x;
+        if (card.width < 24.f) return false;
+    }
+    if (steam()) { // SteamOS: no card peeking in at the right edge; one going off the left narrows away
+        constexpr float kSteamLeft = 18.f, kSteamRight = 1232.f;
+        if (card.x < kSteamLeft) {
+            card.width -= kSteamLeft - card.x;
+            card.x = kSteamLeft;
+        }
+        if (card.x + card.width > kSteamRight) card.width = kSteamRight - card.x;
         if (card.width < 24.f) return false;
     }
     if (m_leaving) {
