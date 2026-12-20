@@ -432,6 +432,9 @@ inline constexpr PortedGame kPorted[] = {
     {0x01001CD475D56000ULL, "Donkey Kong Bananza", "https://upload.wikimedia.org/wikipedia/en/0/01/Donkey_Kong_Bananza_updated_box_art.png"},
     {0x0100FDE6BB0E2000ULL, "Donkey Kong Bananza", "https://upload.wikimedia.org/wikipedia/en/0/01/Donkey_Kong_Bananza_updated_box_art.png"},
     {0x01001CE75E3C2000ULL, "Mario Kart World", "https://upload.wikimedia.org/wikipedia/en/6/65/Mario_Kart_World_Cover_Artwork.png"},
+    {0x01004065F04FC000ULL, "Mario Tennis Fever", "https://upload.wikimedia.org/wikipedia/en/1/1a/MarioTennisFever.webp"},
+    {0x01003B3F305EA000ULL, "The Legend of Zelda: Ocarina of Time", "https://upload.wikimedia.org/wikipedia/en/7/7a/OcarinaofTime2026.jpeg"},
+    {0x0100F605C3CA0000ULL, "The Legend of Zelda: Ocarina of Time", "https://upload.wikimedia.org/wikipedia/en/7/7a/OcarinaofTime2026.jpeg"},
 };
 inline const PortedGame* portedGame(u64 tid) {
     for (const PortedGame& p : kPorted)
