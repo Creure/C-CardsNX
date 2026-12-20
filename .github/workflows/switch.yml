@@ -196,6 +196,7 @@ jobs:
           mkdir -p projects/menu/src/generated
           python3 tools/embed_loader.py build/cross/aarch64/release/HomeNX-Loader.nro projects/menu/src/generated/loader_nro.inc
           xmake build -vD --root
+          if [ -f build/SwitchU.map ]; then python3 tools/map_sizes.py build/SwitchU.map || true; fi
 
       - name: Package install layout
         run: |

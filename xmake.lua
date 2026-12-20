@@ -180,6 +180,9 @@ target("SwitchU")
     add_deps("nxui")
     add_includedirs("projects/common/include", {public = false})
     add_includedirs("projects/menu/src", {public = false})
+    -- Unused functions left out (all of it is read off the SD card at every HOME press), and a map of what's left.
+    add_cxflags("-ffunction-sections", "-fdata-sections", {force = true})
+    add_ldflags("-Wl,--gc-sections", "-Wl,-Map=build/SwitchU.map", {force = true})
     add_files("projects/menu/src/**.cpp")
     -- HomeNX Discord panel: SwitchCord's client code uses yyjson (C) and mbedtls.
     add_files("projects/menu/src/third_party/yyjson.c")

@@ -3447,6 +3447,16 @@ int main(int argc, char* argv[]) {
     if (R_FAILED(rc))
         switchu::FileLog::log("[daemon] event manager failed: 0x%X (non-fatal)", rc);
 
+    { // YouTube Music, when it's CardsNX's music player: started with the console (it needed the overlay)
+        std::ifstream in("sdmc:/config/CardsNX/settings.json");
+        std::string settings;
+        std::getline(in, settings, '\0');
+        if (settings.find("\"switube\": true") != std::string::npos || settings.find("\"switube\":true") != std::string::npos) {
+            startMusicModule("boot");
+            daemon::media::start();
+        }
+    }
+
     switchu::FileLog::log("[daemon] launching menu...");
     diag::begin("SMI", "Startup HOME launch BEGIN");
     rc = daemon::menu_la::launch(smi::MenuStartMode::StartupBoot, buildSystemStatus());
