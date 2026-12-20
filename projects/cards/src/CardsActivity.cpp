@@ -1032,11 +1032,11 @@ bool CardsActivity::onCreate() {
                 return std::to_string(freeBytes >> 20) + " MiB free / " +
                        std::to_string(requiredBytes >> 20) + " MiB required";
             });
-            headroom.detail = "HomeNX could not reserve its measured minimum at startup.";
+            headroom.detail = "CardsNX could not reserve its measured minimum at startup.";
             MenuItem advice = info("What to do", []() {
                 return std::string("Disable optional Atmosphere sysmodules at boot, then restart.");
             });
-            advice.detail = "HomeNX measures the HOME resource pool; it cannot attribute memory to individual modules.";
+            advice.detail = "CardsNX measures the HOME resource pool; it cannot attribute memory to individual modules.";
             MenuItem proceed = action("Continue to HOME", [this, warningPath]() {
                 m_bootMemoryWarning = false;
                 std::remove(warningPath);
@@ -2684,7 +2684,7 @@ void CardsActivity::launchGame(const Game& g) {
             return;
         }
         comeBack();
-        say("Couldn't start it: update HomeNX, then try again.");
+        say("Couldn't start it: update CardsNX, then try again.");
     });
 #endif
 }
@@ -7409,7 +7409,7 @@ void CardsActivity::showSwitubePage(const Switube::Page& page) {
         constexpr const char* player = "sdmc:/switch/homenx-video/homenx-video.nro";
         std::error_code ec;
         if (!std::filesystem::exists(player, ec)) {
-            say("HomeNX Video is missing from this installation.");
+            say("CardsNX Video is missing from this installation.");
             return;
         }
         if (m_sp.playing) m_switube.command(Switube::Cmd::PlayPause);
@@ -7521,7 +7521,7 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
     const long now = m_audio.playing();
     const auto& titles = m_audio.titles();
     std::string song = m_settings.music && !m_audio.trackName().empty() ? m_audio.trackName() : std::string("Not playing");
-    if (spot) song = !m_sp.track.empty() ? m_sp.track : m_sp.connected ? "Nothing playing" : "Connecting to HomeNX Media...";
+    if (spot) song = !m_sp.track.empty() ? m_sp.track : m_sp.connected ? "Nothing playing" : "Connecting to CardsNX Media...";
     const float ts = fitScale(m_fTitle, song, kMusicInfoW, 0.7f);
     r.drawText(fit(m_fTitle, song, kMusicInfoW, ts), {kMusicInfoX, 150.f + dy}, &m_fTitle, ink.withAlpha(a), ts);
     std::string sub = tr("HOME music");
@@ -8091,7 +8091,7 @@ void CardsActivity::buildSettings() {
         m_settings.music = !m_settings.music;
         m_audio.setMusic(homeMusic(), m_settings.musicVolume);
         save();
-    }, "HomeNX's HOME music"));
+    }, "CardsNX's HOME music"));
     sound.rows.push_back(slider("Music volume", [this]() { return m_settings.musicVolume; }, [this, save](int v) {
         m_settings.musicVolume = v;
         m_audio.setMusic(homeMusic(), v);
@@ -8191,7 +8191,7 @@ void CardsActivity::buildSettings() {
             f.close();
             const bool on = text.find("\"enabled\":true") == std::string::npos;
             std::ofstream("sdmc:/config/CardsNX/presence.json", std::ios::trunc) << (on ? "{\"enabled\":true}\n" : "{\"enabled\":false}\n");
-            if (on) say("Your Discord profile shows the game you're playing (with your HomeNX Discord account).");
+            if (on) say("Your Discord profile shows the game you're playing (with your CardsNX Discord account).");
         }, "The game, its icon and how long, while you play. Discord's rules don't allow it: your account, your risk"));
     // The companion web app: this Switch on your phone (HOME's daemon keeps it connected).
     net.rows.push_back(toggle("Companion app", []() { return companionOn(); }, [this]() {
@@ -8484,7 +8484,7 @@ void CardsActivity::buildSettings() {
 #else
     updates.rows.push_back(info("CardsNX", []() { return shownVersion(); }));
 #endif
-    MenuItem upd = action("HomeNX updates", [this]() {
+    MenuItem upd = action("CardsNX updates", [this]() {
 #ifdef SWITCHU_MENU
         if (static_cast<Update>(m_update.load()) == Update::Idle) runUpdate();
         openTask(Task::Update);
@@ -8529,7 +8529,7 @@ void CardsActivity::buildSettings() {
     about.rows.push_back(info("Free on the SD card", [this]() { return m_free; }));
     about.rows.push_back(info("Terms, privacy, licenses", []() { return std::string("homenx.pages.dev/legal"); }));
     MenuItem report = action("Make a bug report", [this]() { openBugReport(); });
-    report.detail = "The logs go to the HomeNX Discord's #log-reports, with your note";
+    report.detail = "The logs go to the CardsNX Discord's #log-reports, with your note";
     about.rows.push_back(std::move(report));
     about.rows.push_back(action("Show the intro again", [this]() {
         m_sheetOpen = false;
@@ -9297,7 +9297,7 @@ CardsActivity::TaskView CardsActivity::taskView() {
             break;
 #ifdef SWITCHU_MENU
         case Task::Update: {
-            v.title = "HomeNX updates";
+            v.title = "CardsNX updates";
             v.icon = "download";
             std::string version, error;
             std::uint64_t size = 0;
@@ -10428,7 +10428,7 @@ void CardsActivity::onUpdate(float dt) {
     }
     if (m_reportJob.valid() && m_reportJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         const long status = m_reportJob.get();
-        say(status == 200   ? "Sent. Thank you! The HomeNX team sees it in #log-reports."
+        say(status == 200   ? "Sent. Thank you! The CardsNX team sees it in #log-reports."
             : status == 429 ? "One report a minute: try again in a moment."
                             : "It couldn't be sent. It's on the SD card: HomeNX-bug-report.zip");
     }
@@ -11195,8 +11195,8 @@ void CardsActivity::onUpdate(float dt) {
         const int now = m_update.load();
         if (now != lastUpdate) {
             if (lastUpdate >= 0) {
-                if (now == static_cast<int>(Update::Installed)) say("HomeNX is updated. Restart to finish.");
-                else if (now == static_cast<int>(Update::UpToDate)) say("HomeNX is up to date.");
+                if (now == static_cast<int>(Update::Installed)) say("CardsNX is updated. Restart to finish.");
+                else if (now == static_cast<int>(Update::UpToDate)) say("CardsNX is up to date.");
                 else if (now == static_cast<int>(Update::Available)) say("An update is ready: choose Install.");
                 else if (now == static_cast<int>(Update::Failed)) {
                     std::lock_guard<std::mutex> lk(m_mu);
@@ -11252,7 +11252,7 @@ void CardsActivity::onUpdate(float dt) {
         return;
     }
 
-    perfMark("HomeNX's screens, leaving");
+    perfMark("CardsNX's screens, leaving");
     if (updateLock(dt)) return;
     perfMark("lock screen");
     if (!g_safeStart && !m_settings.introDone && !m_introOpen && m_time > 0.8f && !m_leaving) { // the first time
@@ -13808,7 +13808,7 @@ void CardsActivity::drawQuick(nxui::Renderer& r) {
     box(player, false);
     const bool spot = switubeOn();
     std::string song = m_settings.music && !m_audio.trackName().empty() ? m_audio.trackName() : std::string("Not playing");
-    if (spot) song = !m_sp.track.empty() ? m_sp.track : m_sp.connected ? "Nothing playing" : "Connecting to HomeNX Media...";
+    if (spot) song = !m_sp.track.empty() ? m_sp.track : m_sp.connected ? "Nothing playing" : "Connecting to CardsNX Media...";
     const float ss = fitScale(m_fPill, song, w - 36.f, 0.8f);
     textMid(r, m_fPill, fit(m_fPill, song, w - 36.f, ss), player.x + 18.f, player.y + 26.f, kWhite.withAlpha(a), ss);
     const std::string from = !spot ? tr("HOME music") : m_sp.artist.empty() ? std::string(m_sp.online ? "YouTube Music" : "Downloads") : m_sp.artist;

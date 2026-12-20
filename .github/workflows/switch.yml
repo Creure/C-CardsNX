@@ -1,4 +1,4 @@
-name: Build HomeNX
+name: Build CardsNX
 
 on:
   push:
@@ -103,7 +103,7 @@ jobs:
         run: |
           (type gh >/dev/null 2>&1) || (apt-get -y install gh || (curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/gh.gpg && echo "deb [signed-by=/usr/share/keyrings/gh.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/gh.list && apt-get update && apt-get -y install gh))
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          gh release view latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||             gh release create latest -R "$GITHUB_REPOSITORY" --title "HomeNX (latest build)" --notes "Built from master." || true
+          gh release view latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||             gh release create latest -R "$GITHUB_REPOSITORY" --title "CardsNX (latest build)" --notes "Built from master." || true
           gh release upload latest out/HomeNX.nro out/NXToggle.nro -R "$GITHUB_REPOSITORY" --clobber
           # CardsNX: its own release, the .nro replaced on every build.
           gh release view cardsnx -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
@@ -119,7 +119,7 @@ jobs:
         run: |
           (type gh >/dev/null 2>&1) || (apt-get -y install gh || (curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/gh.gpg && echo "deb [signed-by=/usr/share/keyrings/gh.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/gh.list && apt-get update && apt-get -y install gh))
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          gh release view beta -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create beta -R "$GITHUB_REPOSITORY" --prerelease --latest=false --title "HomeNX beta" --notes "Test builds from before a release. They can break: use the latest release unless you are testing. Found a bug? Settings > About > Make a bug report." || true
+          gh release view beta -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create beta -R "$GITHUB_REPOSITORY" --prerelease --latest=false --title "CardsNX beta" --notes "Test builds from before a release. They can break: use the latest release unless you are testing. Found a bug? Settings > About > Make a bug report." || true
           gh release upload beta out/HomeNX.nro out/NXToggle.nro out/CardsNX.nro -R "$GITHUB_REPOSITORY" --clobber
 
   frontend:
@@ -259,7 +259,7 @@ jobs:
         run: |
           (type gh >/dev/null 2>&1) || (apt-get -y install gh || (curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/gh.gpg && echo "deb [signed-by=/usr/share/keyrings/gh.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/gh.list && apt-get update && apt-get -y install gh))
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          gh release view latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||             gh release create latest -R "$GITHUB_REPOSITORY" --title "HomeNX (latest build)" --notes "Built from master." || true
+          gh release view latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||             gh release create latest -R "$GITHUB_REPOSITORY" --title "CardsNX (latest build)" --notes "Built from master." || true
           # Never leave the release without a complete zip (a download during an
           # in-place --clobber gets cut off): upload under a temporary name, then
           # swap it in with a rename.
@@ -274,8 +274,8 @@ jobs:
           gh release upload latest out/HomeNX-full.zip -R "$R" --clobber
           # The notes start with the version to show (NXToggle reads it: "Update to v2.1").
           if [ -s VERSION ]; then gh release edit latest -R "$GITHUB_REPOSITORY" --notes "v$(tr -d '[:space:]' < VERSION)"; fi
-          # Title last: HomeNX Toggle treats "HomeNX build N" as "zip N is ready".
-          gh release edit latest -R "$GITHUB_REPOSITORY" --title "HomeNX build $HOMENX_BUILD"
+          # Title last: NXToggle treats "... build N" as "zip N is ready".
+          gh release edit latest -R "$GITHUB_REPOSITORY" --title "CardsNX build $HOMENX_BUILD"
 
       # Other branches: a beta for testers, so a bug is found before everyone gets the build.
       - name: Publish beta
@@ -285,12 +285,13 @@ jobs:
         run: |
           (type gh >/dev/null 2>&1) || (apt-get -y install gh || (curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/gh.gpg && echo "deb [signed-by=/usr/share/keyrings/gh.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/gh.list && apt-get update && apt-get -y install gh))
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          gh release view beta -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create beta -R "$GITHUB_REPOSITORY" --prerelease --latest=false --title "HomeNX beta" --notes "Test builds from before a release. They can break: use the latest release unless you are testing. Found a bug? Settings > About > Make a bug report." || true
+          gh release view beta -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create beta -R "$GITHUB_REPOSITORY" --prerelease --latest=false --title "CardsNX beta" --notes "Test builds from before a release. They can break: use the latest release unless you are testing. Found a bug? Settings > About > Make a bug report." || true
           gh release upload beta out/HomeNX-full.zip -R "$GITHUB_REPOSITORY" --clobber
           # The daemon with its symbols, to name the addresses in a crash report.
           elf=$(find build -type f -name 'switchu-daemon' -o -type f -name 'switchu-daemon.elf' | head -1)
           if [ -n "$elf" ]; then cp "$elf" out/switchu-daemon.elf && gh release upload beta out/switchu-daemon.elf -R "$GITHUB_REPOSITORY" --clobber || true; fi
-          gh release edit beta -R "$GITHUB_REPOSITORY" --prerelease --title "HomeNX beta (build $HOMENX_BUILD, $GITHUB_REF_NAME)"
+          if [ "$GITHUB_REF_NAME" = steamos-style ]; then title="SmokeNX beta (build $HOMENX_BUILD)"; else title="CardsNX beta (build $HOMENX_BUILD, $GITHUB_REF_NAME)"; fi
+          gh release edit beta -R "$GITHUB_REPOSITORY" --prerelease --title "$title"
 
   # Discord: "build N is out" and the update log, once both jobs published the
   # build (webhooks in the repo's Actions secrets; none set, nothing is sent).
