@@ -154,6 +154,9 @@ void useCardsAsHome() {
 constexpr const char* kCardsSettings = "sdmc:/config/CardsNX/settings.json";
 const char* const kStyleNames[] = {"Default", "Material 3", "Soft", "Snow", "SmokeNX"}; // (SmokeNX: the Steam Deck-style look)
 constexpr int kLookStyles = 5;
+constexpr int kSmokeStyle = 4;  // SmokeNX: its own frontend here (in CardsNX it's style 4)
+constexpr int kStyleTiles = 4;  // the look buttons: CardsNX's styles, then the frontends, then the layouts
+constexpr int kFrontendAt = 4, kLayoutAt = 6;
 
 nlohmann::json cardsSettings() {
     std::ifstream in(kCardsSettings);
@@ -213,9 +216,10 @@ ManagerActivity::ButtonView ManagerActivity::createButton(
 
 // The focus ring sits a little out from the button, in its own shape.
 float ManagerActivity::focusRadius(const nxui::Widget* w) const {
-    for (const ButtonView* v : {&m_toggleButton, &m_updateButton, &m_rebootButton, &m_laterButton, &m_lookButtons[0],
-                                &m_lookButtons[1], &m_lookButtons[2], &m_lookButtons[3], &m_lookButtons[4], &m_lookButtons[5], &m_lookButtons[6]})
+    for (const ButtonView* v : {&m_toggleButton, &m_updateButton, &m_rebootButton, &m_laterButton})
         if (v->button && v->button.get() == w) return v->button->cornerRadius() + 6.f;
+    for (const ButtonView& v : m_lookButtons)
+        if (v.button && v.button.get() == w) return v.button->cornerRadius() + 6.f;
     return 20.f;
 }
 
@@ -308,12 +312,18 @@ bool ManagerActivity::onCreate() {
     const nlohmann::json cards = cardsSettings();
     m_lookStyle = lookValue(cards, "style", kLookStyles - 1);
     m_lookLayout = lookValue(cards, "layout", 1);
-    for (int i = 0; i < kLookStyles; ++i) // CardsNX's look: the five styles, then the two layouts
-        m_lookButtons[i] = createButton({637.f + 112.f * static_cast<float>(i), 199.f, 102.f, 105.f}, std::string(kStyleNames[i]),
+    m_cardsStyle = m_lookStyle == kSmokeStyle ? 0 : m_lookStyle;
+    // The frontend (CardsNX or SmokeNX), CardsNX's four styles under it, then the two layouts.
+    m_lookButtons[kFrontendAt] = createButton({637.f, 184.f, 150.f, 44.f}, "CardsNX",
+                                    [this]() { requestLook(m_cardsStyle, m_lookLayout); }, 2);
+    m_lookButtons[kFrontendAt + 1] = createButton({797.f, 184.f, 150.f, 44.f}, "SmokeNX",
+                                    [this]() { requestLook(kSmokeStyle, m_lookLayout); }, 2);
+    for (int i = 0; i < kStyleTiles; ++i) // (picking one from SmokeNX goes back to CardsNX in it)
+        m_lookButtons[i] = createButton({637.f + 138.f * static_cast<float>(i), 240.f, 128.f, 100.f}, std::string(kStyleNames[i]),
                                         [this, i]() { requestLook(i, m_lookLayout); }, 2);
-    m_lookButtons[kLookStyles] = createButton({711.f, 330.f, 128.f, 42.f}, tr("manager.layout_default", "Default"),
+    m_lookButtons[kLayoutAt] = createButton({711.f, 352.f, 128.f, 40.f}, tr("manager.layout_default", "Default"),
                                     [this]() { requestLook(m_lookStyle, 0); }, 2);
-    m_lookButtons[kLookStyles + 1] = createButton({851.f, 330.f, 108.f, 42.f}, tr("manager.layout_halo", "Halo"),
+    m_lookButtons[kLayoutAt + 1] = createButton({851.f, 352.f, 108.f, 40.f}, tr("manager.layout_halo", "Halo"),
                                     [this]() { requestLook(m_lookStyle, 1); }, 2);
     m_rebootButton = createButton({151.f, 530.f, 168.f, 64.f},
         tr("manager.reboot_now", "Restart now"), [this]() { requestReboot(); });
@@ -742,6 +752,7 @@ void ManagerActivity::requestLook(int style, int layout) {
     }
     switchu::FileLog::log("[look] style %d layout %d", style, layout);
     m_lookStyle = style;
+    if (style != kSmokeStyle) m_cardsStyle = style;
     m_lookLayout = layout;
     m_lookChanged = true;
     m_restartRequired = true;
@@ -946,12 +957,21 @@ void ManagerActivity::drawDecor(nxui::Renderer& r) {
     const float sw = m_titleFont.measure(status).x;
     r.drawCircle({324.f - sw * 0.5f - 18.f, 430.f}, 7.f, m_stateColor, 20);
 
-    // CardsNX's look: the five styles (a little picture of each), then the two layouts.
-    r.drawText(tr("manager.look", "CardsNX look"), {637.f, 150.f}, &m_bodyFont, kText, 1.f);
+    // The frontend (CardsNX or SmokeNX), CardsNX's four styles (a little picture of each), then the two layouts.
+    r.drawText(tr("manager.frontend", "Frontend"), {637.f, 150.f}, &m_bodyFont, kText, 1.f);
     const std::string when = m_lookChanged ? tr("manager.look_after", "Shows after the restart")
                                            : tr("manager.look_when", "Changes when HOME restarts");
     r.drawText(when, {1187.f - m_smallFont.measure(when).x * 0.86f, 158.f}, &m_smallFont, m_lookChanged ? kBlue : kMuted, 0.86f);
-    for (int i = 0; i < kLookStyles; ++i) {
+    for (int j = 0; j < 2; ++j) { // the frontends: pills, the chosen one pressed in
+        const nxui::Rect b = m_lookButtons[kFrontendAt + j].button->rect();
+        const bool chosen = (m_lookStyle == kSmokeStyle) == (j == 1);
+        if (chosen) softPressed(r, b, b.height * 0.5f);
+        else softRaised(r, b, b.height * 0.5f);
+        const std::string name = j == 0 ? "CardsNX" : "SmokeNX";
+        const float nw = m_bodyFont.measure(name).x * 0.86f;
+        r.drawText(name, {b.x + (b.width - nw) * 0.5f, b.y + 11.f}, &m_bodyFont, chosen ? kBlue : kMuted, 0.86f);
+    }
+    for (int i = 0; i < kStyleTiles; ++i) {
         const nxui::Rect b = m_lookButtons[i].button->rect();
         const bool chosen = i == m_lookStyle;
         if (chosen) softPressed(r, b, 22.f);
@@ -967,10 +987,6 @@ void ManagerActivity::drawDecor(nxui::Renderer& r) {
                 case 0: r.drawRoundedRect(p, k == 0 ? nxui::Color(1.f, 1.f, 1.f, 1.f) : nxui::Color(1.f, 1.f, 1.f, 0.3f), 13.f); break;
                 case 1: r.drawRoundedRect(p, k == 0 ? nxui::Color(0.239f, 0.373f, 0.839f, 1.f) : nxui::Color(0.149f, 0.165f, 0.208f, 1.f), k == 0 ? 13.f : 8.f); break;
                 case 2: if (k == 0) softPressed(r, p, 13.f); else softRaised(r, p, 13.f); break;
-                case 4: // SteamOS: a row of covers, the first one outlined
-                    r.drawRoundedRect(p, k == 0 ? nxui::Color(0.45f, 0.32f, 0.85f, 1.f) : nxui::Color(0.22f, 0.24f, 0.3f, 1.f), 7.f);
-                    if (k == 0) r.drawRoundedRectOutline(p, nxui::Color(1.f, 1.f, 1.f, 1.f), 7.f, 2.f);
-                    break;
                 default: r.drawRoundedRect(p, k == 0 ? nxui::Color(0.961f, 0.961f, 0.969f, 1.f) : nxui::Color(0.106f, 0.106f, 0.118f, 1.f), 13.f); break;
             }
         }
@@ -984,9 +1000,9 @@ void ManagerActivity::drawDecor(nxui::Renderer& r) {
             r.drawLine({k.x - 1.5f, k.y + 4.f}, {k.x + 5.f, k.y - 4.f}, kFace, 3.f);
         }
     }
-    r.drawText(tr("manager.layout", "Layout"), {637.f, 339.f}, &m_smallFont, kMuted, 0.92f);
+    r.drawText(tr("manager.layout", "Layout"), {637.f, 361.f}, &m_smallFont, kMuted, 0.92f);
     for (int j = 0; j < 2; ++j) {
-        const nxui::Rect b = m_lookButtons[kLookStyles + j].button->rect();
+        const nxui::Rect b = m_lookButtons[kLayoutAt + j].button->rect();
         const bool chosen = j == m_lookLayout;
         if (chosen) softPressed(r, b, b.height * 0.5f);
         else softRaised(r, b, b.height * 0.5f);

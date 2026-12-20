@@ -11996,7 +11996,7 @@ void CardsActivity::drawBackground(nxui::Renderer& r) {
         auto it = m_art.find(id);
         return it != m_art.end() && it->second.bg && it->second.bg->valid() ? it->second.bg.get() : nullptr;
     };
-    const nxui::Rect screen = steam() ? nxui::Rect{0.f, 0.f, 1280.f, 540.f} : nxui::Rect{0.f, 0.f, 1280.f, 720.f}; // (SteamOS: the top part)
+    const nxui::Rect screen{0.f, 0.f, 1280.f, 720.f};
     // A slow drift (zoom and pan), so the art feels alive; launching, it leans in.
     const bool motion = m_settings.motion && m_settings.bgMotion && !m_gpuSlow && !steam(); // (a slow GPU: it stays still; the Deck's art too)
     const int style = launchStyle();
@@ -12018,13 +12018,28 @@ void CardsActivity::drawBackground(nxui::Renderer& r) {
             drawCover(r, cur, screen, 0.f, kWhite.withAlpha(easeOut(m_bgFade)), 0.f, 0.f, zoom * pc.zoom,
                       std::clamp(panX / pc.zoom + pc.x, -.5f, .5f), std::clamp(panY / pc.zoom + pc.y, -.5f, .5f));
     }
-    if (steam()) { // the Deck: the art over the top, fading into the dark under the name; the game's colour glows bottom left
-        r.drawGradientRect({0.f, 0.f, 1280.f, 130.f}, nxui::Color(0.f, 0.f, 0.f, 0.42f), nxui::Color(0.f, 0.f, 0.f, 0.f));
-        r.drawGradientRect({0.f, 230.f, 1280.f, 312.f}, kSteamBack.withAlpha(0.f), kSteamBack);
-        float h, s, l;
-        toHsl(m_m3Seed.a > 0.f ? m_m3Seed : accent(), h, s, l);
-        const nxui::Color glow = hsl(h, s < 0.08f ? 0.f : 0.62f, 0.26f);
-        for (int i = 0; i < 12; ++i) r.drawCircle({90.f, 800.f}, 800.f - 58.f * static_cast<float>(i), glow.withAlpha(0.045f), 72);
+    if (steam()) { // SmokeNX: the whole wallpaper, blurred behind the row of cards (it faded into a dark band)
+        const bool blur = !g_safeStart && r.gpu().offscreenReady() && !m_gpuSlow && m_time > 1.5f;
+        if (blur) {
+            // A blurred copy of just the art, kept in the third copy: made again while it changes or something
+            // over HOME may use that copy, else twice a second.
+            if (m_bgFade < 1.f || m_leaving || m_intro < 1.f || focusRoot() != nullptr || ++m_steamBlurAge >= 30) {
+                r.captureToOffscreen(false);
+                r.applyBlur(2.5f, 4);
+                r.copyOffscreen(0, 2);
+                m_steamBlurAge = 0;
+                m_blurAge = 1000; // (the glass's copy is made again this frame: this one was only the art)
+            }
+            constexpr float kTop = 280.f, kFade = 90.f;
+            constexpr int kSteps = 18;
+            for (int i = 0; i < kSteps; ++i) // a soft top edge
+                r.drawOffscreenRounded(2, {0.f, kTop + kFade * static_cast<float>(i) / kSteps, 1280.f, kFade / kSteps}, 0.f,
+                                       kWhite.withAlpha((static_cast<float>(i) + 0.5f) / kSteps));
+            r.drawOffscreenRounded(2, {0.f, kTop + kFade, 1280.f, 720.f - kTop - kFade}, 0.f, kWhite);
+        }
+        // Just enough shade for the words: the top bar's, the name's and the hints'.
+        r.drawGradientRect({0.f, 0.f, 1280.f, 120.f}, nxui::Color(0.f, 0.f, 0.f, 0.3f), nxui::Color(0.f, 0.f, 0.f, 0.f));
+        r.drawGradientRect({0.f, 280.f, 1280.f, 440.f}, nxui::Color(0.f, 0.f, 0.f, 0.f), nxui::Color(0.f, 0.f, 0.f, blur ? 0.3f : 0.45f));
         return;
     }
     if (m3()) { // the art far back, under the scheme's dark surface (Background softness: how far)
@@ -12530,8 +12545,15 @@ void CardsActivity::drawCards(nxui::Renderer& r) {
         if (pressed > 0.f) card = scaled(card, 1.f - 0.05f * pressed);
 
         const float shadow = 0.18f + 0.18f * t + (m_moving && i == sel() ? 0.2f : 0.f);
-        r.drawRoundedRect({card.x - 3.f, card.y + 6.f + 6.f * t, card.width + 6.f, card.height + 6.f},
-                          nxui::Color(0.f, 0.f, 0.f, shadow * alpha), kCardRadius + 3.f);
+        if (steam()) // (SmokeNX: soft, wider and fainter)
+            for (int k = 0; k < 3; ++k) {
+                const float g = 3.f + 5.f * static_cast<float>(k);
+                r.drawRoundedRect({card.x - g, card.y + 8.f + 4.f * t - g * 0.5f, card.width + 2.f * g, card.height + 2.f * g},
+                                  nxui::Color(0.f, 0.f, 0.f, 0.22f * shadow * alpha), kCardRadius + g);
+            }
+        else
+            r.drawRoundedRect({card.x - 3.f, card.y + 6.f + 6.f * t, card.width + 6.f, card.height + 6.f},
+                              nxui::Color(0.f, 0.f, 0.f, shadow * alpha), kCardRadius + 3.f);
         if (soft()) softSurface(r, card, kCardRadius, m_m3.surface, alpha); // (Soft: raised off the surface)
         auto it = m_art.find(g.id);
         const bool haveCard = it != m_art.end() && it->second.card && it->second.card->valid();

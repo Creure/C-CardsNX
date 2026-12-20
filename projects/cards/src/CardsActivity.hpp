@@ -799,6 +799,7 @@ private:
     // limit when it ran slow (a game open behind HOME, a low clock): frames took
     // 66 ms. If it still can't keep up, the glass goes plain for the session.
     int m_blurAge = 1000;
+    int m_steamBlurAge = 1000; // SmokeNX: frames since the blurred art behind the cards was made
     float m_gpuWaitAvg = 0.f;
     bool m_gpuSlow = false;
     // The longest part of the last draw (the slow-frame lines).
