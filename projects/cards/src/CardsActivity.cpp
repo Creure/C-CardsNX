@@ -1211,6 +1211,7 @@ bool CardsActivity::wantsFullRate() const {
     if (m_time - m_pictureInAt < 0.4f) return true; // cards fade in 0.35 s, thumbnails 0.2 s
     if (!m_notice.title.empty()) return true;       // it slides in, counts down and fades
     if (m_messageFor > 0.f) return true;
+    if (m_video && !m_video->paused()) return true; // a video playing: every frame (untouched, HOME slowed to 20 then 1 a second)
     if (m_musicOpen && (switubeOn() ? m_sp.playing : m_settings.music && !m_audio.paused()))
         return true; // the spectrum and the spinning record follow the music
 #ifdef SWITCHU_MENU
