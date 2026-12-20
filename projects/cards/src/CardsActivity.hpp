@@ -676,6 +676,9 @@ private:
     int steamPages() const { const int n = static_cast<int>(m_settings.pageOrder.size()); return pageCount() < n ? pageCount() : n; }
     std::vector<std::pair<nxui::Rect, std::function<void()>>> m_steamHits; // the hints (touch)
     std::vector<nxui::Rect> m_steamDotsHit;                                 // the menu's rows (touch)
+    float m_dotsRepeatAt = 0.f, m_dotsDragY = 0.f; // the menu: holding up / down repeats; a finger drags the list
+    int m_dotsDragRow = 0;
+    bool m_dotsDragging = false;
     float m_steamBellX = 1000.f;                                            // where the bar's bell was drawn
     bool soft() const { return m_settings.style == 2; }
     bool snow() const { return m_settings.style == 3; } // (Snow: Material 3's layout, black and white only)

@@ -152,7 +152,7 @@ void useCardsAsHome() {
 
 // CardsNX's look, in its own settings: "style" 0..4, "layout" 0..1. It reads them when HOME starts.
 constexpr const char* kCardsSettings = "sdmc:/config/CardsNX/settings.json";
-const char* const kStyleNames[] = {"Default", "Material 3", "Soft", "Snow", "Deck"};
+const char* const kStyleNames[] = {"Default", "Material 3", "Soft", "Snow", "SmokeNX"}; // (SmokeNX: the Steam Deck-style look)
 constexpr int kLookStyles = 5;
 
 nlohmann::json cardsSettings() {

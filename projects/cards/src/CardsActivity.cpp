@@ -4120,7 +4120,7 @@ const IntroKey kIntroKeys[] = {
     {"-", "Notifications"},
     {"HOME", "Back here from a game"},
 };
-const char* const kStyleNames[] = {"Default", "Material 3", "Soft", "Snow", "Deck"};
+const char* const kStyleNames[] = {"Default", "Material 3", "Soft", "Snow", "SmokeNX"}; // (SmokeNX: the Steam Deck-style look)
 const char* const kGameStyleNames[] = {"Off", "Mario Kart", "Splatoon", "Persona 5", "Zelda"};
 
 // One file out of a zip (a Themezer theme: its background, image.jpg).
@@ -6429,6 +6429,9 @@ void CardsActivity::openDots() {
     m_dotsRow = 1;
     m_dotsCol = 0;
     if (steam()) { // SteamOS's list starts on the page you're on
+        if (m_profileName.empty()) // (your name at its top: it said CardsNX until the profile had been opened)
+            for (const User& u : listUsers())
+                if (u.uid.uid[0] == m_user.uid[0] && u.uid.uid[1] == m_user.uid[1]) m_profileName = u.name;
         const auto& order = m_settings.pageOrder;
         const int at = static_cast<int>(std::find(order.begin(), order.end(), m_page) - order.begin());
         m_dotsRow = std::clamp(at, 0, std::max(0, steamPages() - 1));
@@ -6453,8 +6456,20 @@ void CardsActivity::updateDots() {
     if (steam()) { // SteamOS: one list, the pages first
         const int count = steamPages() + tiles;
         m_dotsRow = std::clamp(m_dotsRow, 0, std::max(0, count - 1));
-        if (up && m_dotsRow > 0) { --m_dotsRow; m_audio.play("navigation"); }
-        if (down && m_dotsRow < count - 1) { ++m_dotsRow; m_audio.play("navigation"); }
+        const bool upHeld = in.isHeld(B::DUp) || in.isHeld(B::LStickU), downHeld = in.isHeld(B::DDown) || in.isHeld(B::LStickD);
+        int step = 0;
+        if (up || down) { // a press moves one, holding it goes on after a moment
+            step = up ? -1 : 1;
+            m_dotsRepeatAt = m_time + 0.32f;
+        } else if ((upHeld || downHeld) && m_time >= m_dotsRepeatAt) {
+            step = upHeld ? -1 : 1;
+            m_dotsRepeatAt = m_time + 0.07f;
+        }
+        const int to = std::clamp(m_dotsRow + step, 0, std::max(0, count - 1));
+        if (to != m_dotsRow) {
+            m_dotsRow = to;
+            m_audio.play("navigation");
+        }
         if (in.isDown(B::A)) runDotsSteam(m_dotsRow);
         return;
     }
@@ -6479,9 +6494,34 @@ void CardsActivity::updateDots() {
 
 bool CardsActivity::dotsTouch() {
     auto& in = app().input();
+    if (steam()) { // SteamOS: drag the list with a finger; a tap on a row picks it; beside the list closes it
+        const int count = static_cast<int>(m_steamDotsHit.size());
+        if (in.touchDown()) {
+            m_dotsDragY = in.touchY();
+            m_dotsDragRow = m_dotsRow;
+            m_dotsDragging = false;
+        }
+        if (in.isTouching()) {
+            const float dy = in.touchY() - m_dotsDragY;
+            if (!m_dotsDragging && std::abs(dy) > 14.f && in.touchStartX() < 322.f) m_dotsDragging = true;
+            if (m_dotsDragging && count > 0) {
+                const int to = std::clamp(m_dotsDragRow - static_cast<int>(std::lround(dy / 50.f)), 0, count - 1);
+                if (to != m_dotsRow) {
+                    m_dotsRow = to;
+                    m_audio.play("navigation");
+                }
+            }
+            return true;
+        }
+        if (!in.touchUp()) return false;
+        if (m_dotsDragging) { // let go after dragging: it stays where it is
+            m_dotsDragging = false;
+            return true;
+        }
+    }
     if (!in.touchUp()) return in.isTouching();
     const float x = in.touchX(), y = in.touchY();
-    if (steam()) { // SteamOS: a row (drawDotsSteam keeps where they are); beside the list closes it
+    if (steam()) {
         for (size_t i = 0; i < m_steamDotsHit.size(); ++i)
             if (m_steamDotsHit[i].contains(x, y)) {
                 runDotsSteam(static_cast<int>(i));
