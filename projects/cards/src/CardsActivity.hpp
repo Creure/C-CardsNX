@@ -1033,6 +1033,7 @@ private:
     std::deque<Job> m_jobs;
     std::vector<Done> m_done;
     std::map<std::uint64_t, int> m_playersIn;
+    int m_linksolIn = -1; // LinkSol's players online (the top bar's count; -1: not known, Nextendo's games added up)
     bool m_playersFresh = false;
     bool m_quit = false;
     // The console sleeps (set under m_mu, then m_cv told): the workers stop

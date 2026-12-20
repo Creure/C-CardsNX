@@ -1893,6 +1893,17 @@ bool removedNotice(const std::uint8_t* rgba, int w, int h) {
 // As nextendo.network's own pages count them (assets/js/*-counts.js): the
 // service's list, Nintendo Classics from its catalogue, and the games with
 // their own servers.
+int linksolOnline() {
+    std::string body; // (public: no token)
+    if (get("https://linksol.doughston.dev/api/v1/inklink/public/online", body) != 200) return -1;
+    try {
+        const auto j = nlohmann::json::parse(body);
+        return j.contains("total") && j["total"].is_number_integer() ? j["total"].get<int>() : -1;
+    } catch (...) {
+        return -1;
+    }
+}
+
 bool nextendoOnline(std::map<std::uint64_t, int>& out) {
     std::string body;
     auto readCounts = [&out](const nlohmann::json& counts, bool onlyNew) {

@@ -1487,9 +1487,12 @@ void CardsActivity::worker(int index) {
             if (index == 0 && m_netUp && !asleep && m_wantPlayers.load() && now >= countsAt) {
                 countsAt = now + 180000; // (a connection each time: every 3 minutes is plenty)
                 std::map<std::uint64_t, int> counts;
-                if (nextendoOnline(counts)) {
+                const bool nextendo = nextendoOnline(counts); // (each game's own count, on its card)
+                const int linksol = linksolOnline();          // (everyone online: the top bar)
+                if (nextendo || linksol >= 0) {
                     std::lock_guard<std::mutex> lk(m_mu);
-                    m_playersIn = std::move(counts);
+                    if (nextendo) m_playersIn = std::move(counts);
+                    if (linksol >= 0) m_linksolIn = linksol;
                     m_playersFresh = true;
                 }
             }
@@ -1746,6 +1749,7 @@ void CardsActivity::takeArt() {
             app().requestRedraw();
             m_playersTotal = 0;
             for (const auto& p : m_players) m_playersTotal += p.second;
+            if (m_linksolIn >= 0) m_playersTotal = m_linksolIn; // (LinkSol's count when it answers)
         }
         if (m_statusFresh) {
             m_statusFresh = false;

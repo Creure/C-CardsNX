@@ -268,6 +268,7 @@ bool keptBack(std::uint64_t id, const char* ext);      // the one put aside by f
 
 // Players online in Nextendo (nextendo.network) by title, as its site counts them.
 bool nextendoOnline(std::map<std::uint64_t, int>& out);
+int linksolOnline(); // LinkSol (the online network): how many are on it now; -1: no answer
 
 // Starts a game once this app has closed: as an application, through the
 // system; as an applet (from the homebrew menu), HomeNX's HOME starts it
