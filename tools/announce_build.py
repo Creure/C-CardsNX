@@ -1,39 +1,88 @@
 """Tells Discord a build is out (CI's announce job, once both jobs published it).
 
 Two webhooks, both optional (GitHub repo > Settings > Secrets and variables > Actions):
-  DISCORD_BUILDS_WEBHOOK  "HomeNX build N is out", with the downloads
-  DISCORD_NEWS_WEBHOOK    the update log: what changed since the last build
+  DISCORD_BUILDS_WEBHOOK  "CardsNX build N is out", with the downloads
+  DISCORD_NEWS_WEBHOOK    what changed
 Neither set: nothing is sent.
+
+A build whose VERSION is new (and has a release v<number>) is announced from that release's
+notes: one field per **Section**, its picture if the release has an announce.png. Other builds
+list the commits since the last one.
 """
+import datetime
 import json
 import os
+import re
 import subprocess
 import urllib.request
 
-REPO = os.environ.get("GITHUB_REPOSITORY", "ad3333m/homenx")
+REPO = os.environ.get("GITHUB_REPOSITORY", "ad3333m/CardsNX")
 BUILD = os.environ.get("HOMENX_BUILD", "?")
-BLUE = 0x5A6EDC
+COLOR = 0xE8547A
 NO_PINGS = {"parse": []}
+EMOJI = [("smokenx", "🌫️"), ("music", "🎵"), ("picture", "🖼️"), ("look", "🖼️"), ("discord", "💬"),
+         ("achiev", "🏆"), ("fix", "🛠️")]
 
 
 def run(*args):
-    return subprocess.run(args, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(args, capture_output=True, text=True, encoding="utf-8").stdout.strip()
 
 
-def changes():
-    # Since the build before this one: this workflow's newest successful run on master
-    # (this run hasn't finished, so it's the last one).
+def previous():
+    # This workflow's newest successful run on master (this run hasn't finished, so it's the last one).
     prev = run("gh", "run", "list", "-R", REPO, "--workflow", "switch.yml", "--branch", "master",
                "--status", "success", "--limit", "1", "--json", "headSha", "-q", ".[0].headSha")
-    span = [prev + "..HEAD"] if prev and run("git", "cat-file", "-t", prev) == "commit" else ["-10"]
+    return prev if prev and run("git", "cat-file", "-t", prev) == "commit" else ""
+
+
+def version(rev="HEAD"):
+    return (run("git", "show", f"{rev}:VERSION").splitlines() or [""])[0].strip()
+
+
+def short(subject):
+    # A commit subject is a whole update-log sentence: keep its first part.
+    s = re.split(r" \(|; ", subject, maxsplit=1)[0]
+    return s if len(s) <= 140 else s[:137].rstrip() + "..."
+
+
+def changes(prev):
+    span = [prev + "..HEAD"] if prev else ["-10"]
     titles = run("git", "log", "--no-merges", "--pretty=format:%s", *span).splitlines()
-    return [t for t in titles if t and not t.startswith("Revert")]
+    return [short(t) for t in titles if t and not t.startswith("Revert")]
+
+
+def sections(body):
+    """**Title** rest-of-line, then '- ' bullets -> [(title, note, [bullets])]; Install/Same-as lines skipped."""
+    out = []
+    for line in body.splitlines():
+        line = line.strip()
+        m = re.match(r"\*\*(.+?)\*\*[,:]?\s*(.*)", line)
+        if m and not line.startswith("- "):
+            if m.group(1).lower() != "install":
+                out.append((m.group(1), m.group(2).strip(), []))
+            else:
+                out.append(None)  # bullets after Install belong to nothing
+        elif line.startswith("- ") and out and out[-1]:
+            out[-1][2].append(line[2:])
+    return [s for s in out if s and s[2]]
+
+
+def emoji(title):
+    t = title.lower()
+    return next((e for k, e in EMOJI if k in t), "✨")
+
+
+def field(title, note, bullets):
+    value = (f"*{note}*\n" if note else "") + "\n".join("• " + b for b in bullets)
+    if len(value) > 1024:
+        value = value[:1020].rsplit("\n", 1)[0] + "\n…"
+    return {"name": f"{emoji(title)}  {title}", "value": value}
 
 
 def post(hook, embed):
     body = json.dumps({"username": "Claudey", "allowed_mentions": NO_PINGS, "embeds": [embed]}).encode()
     req = urllib.request.Request(hook, data=body, headers={"Content-Type": "application/json",
-                                                           "User-Agent": "HomeNX-CI"})
+                                                           "User-Agent": "CardsNX-CI"})
     urllib.request.urlopen(req, timeout=20).read()
 
 
@@ -42,17 +91,45 @@ def main():
     if not builds and not news:
         print("No Discord webhooks set: nothing announced.")
         return
+    prev = previous()
+    ver = version()
+    stamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    tag = "v" + ver.split()[0] if ver else ""
+    rel = run("gh", "release", "view", tag, "-R", REPO, "--json", "body,url,assets") if tag else ""
+    if rel and ver != (version(prev) if prev else ""):
+        rel = json.loads(rel)
+        names = {a["name"] for a in rel["assets"]}
+        full = next((n for n in ("CardsNX-full.zip", "HomeNX-full.zip") if n in names), "")
+        how = "**Update:** NXToggle, or Settings > Updates"
+        if full:
+            how += f"\n**New install:** [{full}](https://github.com/{REPO}/releases/download/{tag}/{full}), " \
+                   "extracted to the root of the SD card, then restart"
+        embed = {"title": f"🎉  CardsNX v{ver} is out", "url": rel["url"], "color": COLOR,
+                 "description": how, "fields": [field(*s) for s in sections(rel["body"])][:25],
+                 "footer": {"text": f"Build {BUILD}  ·  full notes on GitHub"}, "timestamp": stamp}
+        if "announce.png" in names:
+            embed["image"] = {"url": f"https://github.com/{REPO}/releases/download/{tag}/announce.png"}
+        while len(json.dumps(embed, ensure_ascii=False)) > 5800 and embed["fields"]:
+            embed["fields"].pop()
+        if builds and news and builds != news:
+            post(news, embed)
+            post(builds, {"title": f"CardsNX v{ver} is out", "url": rel["url"], "color": COLOR,
+                          "description": how, "footer": {"text": f"Build {BUILD}"}, "timestamp": stamp})
+        else:
+            post(builds or news, embed)
+        print("Announced", ver, "build", BUILD)
+        return
     downloads = "\n".join([
-        f"[HomeNX-full.zip](https://github.com/{REPO}/releases/download/latest/HomeNX-full.zip): a fresh install",
-        f"[CardsNX.nro](https://github.com/{REPO}/releases/download/cardsnx/CardsNX.nro)",
-        "Already installed? Update in NXToggle, or Settings > Updates.",
+        "**Update:** NXToggle, or Settings > Updates",
+        f"**New install:** [HomeNX-full.zip](https://github.com/{REPO}/releases/download/latest/HomeNX-full.zip)",
     ])
-    log = "\n".join("• " + t for t in changes()) or "Small fixes."
-    out = {"title": f"HomeNX build {BUILD} is out", "url": f"https://github.com/{REPO}/releases/tag/latest",
-           "color": BLUE}
+    log = "\n".join("• " + t for t in changes(prev)) or "Small fixes."
+    out = {"title": f"CardsNX build {BUILD} is out", "url": f"https://github.com/{REPO}/releases/tag/latest",
+           "color": COLOR, "timestamp": stamp}
     if builds and news and builds != news:  # a channel each
         post(builds, dict(out, description=downloads))
-        post(news, {"title": f"What's new in build {BUILD}", "color": BLUE, "description": log[:3900]})
+        post(news, {"title": f"🛠️  What's new in build {BUILD}", "color": COLOR, "description": log[:3900],
+                    "timestamp": stamp})
     else:  # one channel: one message (Discord's limit is 4096)
         post(builds or news, dict(out, description=(downloads + "\n\n**What's new**\n" + log)[:3900]))
     print("Announced build", BUILD)
