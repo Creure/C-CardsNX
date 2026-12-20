@@ -680,6 +680,7 @@ private:
     int m_dotsDragRow = 0;
     bool m_dotsDragging = false;
     float m_steamBellX = 1000.f;                                            // where the bar's bell was drawn
+    float m_steamTopX[kTopCount]{}; // SmokeNX: where music, sort, settings and power sit in the top bar
     bool soft() const { return m_settings.style == 2; }
     bool snow() const { return m_settings.style == 3; } // (Snow: Material 3's layout, black and white only)
     bool halo() const { return m_settings.layout == 1 && !m_settings.gameStyle && m_settings.style != 4; } // Settings > Look > Layout > Halo
@@ -799,7 +800,6 @@ private:
     // limit when it ran slow (a game open behind HOME, a low clock): frames took
     // 66 ms. If it still can't keep up, the glass goes plain for the session.
     int m_blurAge = 1000;
-    int m_steamBlurAge = 1000; // SmokeNX: frames since the blurred art behind the cards was made
     float m_gpuWaitAvg = 0.f;
     bool m_gpuSlow = false;
     // The longest part of the last draw (the slow-frame lines).
