@@ -119,7 +119,7 @@ private:
     void notifyCard(std::string title, std::string message, std::string glyph = "news");
     // The top bar's buttons, left to right.
     enum Top { kTopMenu, kTopDiscord, kTopSort, kTopUser, kTopPlayers, kTopBell, kTopMusic, kTopPower, kTopGear,
-               kTopCount };
+               kTopMore, kTopCount }; // (kTopMore: SmokeNX's more button)
     struct Art {
         std::unique_ptr<nxui::Texture> card, bg, icon;
         ArtKind kind = ArtKind::Banner, bgKind = ArtKind::Banner, iconKind = ArtKind::Icon;
@@ -712,7 +712,24 @@ private:
     bool m_gamePageOpen = false, m_askPlayOpen = false;
     float m_gamePageIn = 1.f, m_askPlayIn = 1.f;
     int m_gamePageBtn = 0, m_askPlaySel = 0, m_gamePageDone = 0, m_gamePageTotal = 0;
-    nxui::Rect m_gamePageHits[3]{}, m_askPlayHits[2]{};
+    nxui::Rect m_gamePageHits[4]{}, m_askPlayHits[2]{}, m_gamePageCards[2]{}; // (cards: achievements, pictures)
+    struct PageTrophy {
+        std::string name, about;
+        bool earned = false;
+    };
+    std::vector<PageTrophy> m_gamePageTrophies;
+    std::future<std::vector<Pixels>> m_gamePageShotsJob; // this game's newest pictures, small
+    std::vector<std::unique_ptr<nxui::Texture>> m_gamePageShots;
+    int m_gamePageShotCount = -1; // (-1: being read)
+    // SmokeNX's more button: Discord, sort, settings, power and players, in a row under it.
+    void openMore();
+    void updateMore(float dt);
+    void drawMore(nxui::Renderer& r);
+    bool m_moreOpen = false;
+    float m_moreIn = 1.f;
+    int m_moreSel = 0;
+    std::vector<int> m_moreItems;
+    nxui::Rect m_moreHits[6]{};
     float m_steamBellX = 1000.f;                                            // where the bar's bell was drawn
     float m_steamTopX[kTopCount]{}; // SmokeNX: where music, sort, settings and power sit in the top bar
     bool soft() const { return m_settings.style == 2; }
