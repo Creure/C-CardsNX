@@ -10521,8 +10521,8 @@ void CardsActivity::activateTop(int index) {
             break;
         case kTopUser: openProfile(); break;
         case kTopPlayers:
-            say(m_playersTotal < 0 ? "Counting Nextendo players..."
-                                   : trf("{n} players online in Nextendo.", {std::to_string(m_playersTotal)}));
+            say(m_playersTotal < 0 ? "Counting LinkSol players..."
+                                   : trf("{n} players online in LinkSol.", {std::to_string(m_playersTotal)}));
             break;
         case kTopBell: openNotifications(); break;
         case kTopMusic: openMusic(); break;
