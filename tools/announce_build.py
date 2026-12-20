@@ -6,18 +6,23 @@ Two webhooks, both optional (GitHub repo > Settings > Secrets and variables > Ac
 Neither set: nothing is sent.
 
 A build whose VERSION is new (and has a release v<number>) is announced from that release's
-notes: one field per **Section**, its picture if the release has an announce.png. Other builds
-list the commits since the last one.
+notes: one field per **Section**, with its announce.png if the release has one. A version is
+announced once: the announce workflow (announce.yml, run by hand) can do it before the build
+finishes, and leaves the tag announced-v<number> so the build doesn't say it again.
+Other builds list the commits since the last one.
 """
 import datetime
 import json
 import os
 import re
 import subprocess
+import sys
+import tempfile
 import urllib.request
+import uuid
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "ad3333m/CardsNX")
-BUILD = os.environ.get("HOMENX_BUILD", "?")
+BUILD = os.environ.get("HOMENX_BUILD", "")
 COLOR = 0xE8547A
 NO_PINGS = {"parse": []}
 EMOJI = [("smokenx", "🌫️"), ("music", "🎵"), ("picture", "🖼️"), ("look", "🖼️"), ("discord", "💬"),
@@ -79,11 +84,20 @@ def field(title, note, bullets):
     return {"name": f"{emoji(title)}  {title}", "value": value}
 
 
-def post(hook, embed):
-    body = json.dumps({"username": "Claudey", "allowed_mentions": NO_PINGS, "embeds": [embed]}).encode()
-    req = urllib.request.Request(hook, data=body, headers={"Content-Type": "application/json",
-                                                           "User-Agent": "CardsNX-CI"})
-    urllib.request.urlopen(req, timeout=20).read()
+def post(hook, embed, image=None):
+    payload = json.dumps({"username": "Claudey", "allowed_mentions": NO_PINGS, "embeds": [embed]})
+    headers = {"User-Agent": "CardsNX-CI"}
+    if image:  # the picture goes with the message (attachment://), not as a link Discord has to fetch
+        b = uuid.uuid4().hex
+        body = (f"--{b}\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n"
+                f"Content-Type: application/json\r\n\r\n{payload}\r\n"
+                f"--{b}\r\nContent-Disposition: form-data; name=\"files[0]\"; filename=\"announce.png\"\r\n"
+                "Content-Type: image/png\r\n\r\n").encode() + open(image, "rb").read() + f"\r\n--{b}--\r\n".encode()
+        headers["Content-Type"] = f"multipart/form-data; boundary={b}"
+    else:
+        body = payload.encode()
+        headers["Content-Type"] = "application/json"
+    urllib.request.urlopen(urllib.request.Request(hook, data=body, headers=headers), timeout=30).read()
 
 
 def main():
@@ -97,6 +111,9 @@ def main():
     tag = "v" + ver.split()[0] if ver else ""
     rel = run("gh", "release", "view", tag, "-R", REPO, "--json", "body,url,assets") if tag else ""
     if rel and ver != (version(prev) if prev else ""):
+        if run("gh", "api", f"repos/{REPO}/git/ref/tags/announced-{tag}", "-q", ".ref").startswith("refs/"):  # (a 404 prints its JSON)
+            print(f"{tag} was announced already.")
+            return
         rel = json.loads(rel)
         names = {a["name"] for a in rel["assets"]}
         full = next((n for n in ("CardsNX-full.zip", "HomeNX-full.zip") if n in names), "")
@@ -104,20 +121,31 @@ def main():
         if full:
             how += f"\n**New install:** [{full}](https://github.com/{REPO}/releases/download/{tag}/{full}), " \
                    "extracted to the root of the SD card, then restart"
+        foot = (f"Build {BUILD}  ·  " if BUILD else "") + "full notes on GitHub"
         embed = {"title": f"🎉  CardsNX v{ver} is out", "url": rel["url"], "color": COLOR,
                  "description": how, "fields": [field(*s) for s in sections(rel["body"])][:25],
-                 "footer": {"text": f"Build {BUILD}  ·  full notes on GitHub"}, "timestamp": stamp}
+                 "footer": {"text": foot}, "timestamp": stamp}
+        image = None
         if "announce.png" in names:
-            embed["image"] = {"url": f"https://github.com/{REPO}/releases/download/{tag}/announce.png"}
+            where = tempfile.mkdtemp()
+            run("gh", "release", "download", tag, "-R", REPO, "-p", "announce.png", "-D", where)
+            image = os.path.join(where, "announce.png")
+            if os.path.exists(image):
+                embed["image"] = {"url": "attachment://announce.png"}
+            else:
+                image = None
         while len(json.dumps(embed, ensure_ascii=False)) > 5800 and embed["fields"]:
             embed["fields"].pop()
         if builds and news and builds != news:
-            post(news, embed)
+            post(news, embed, image)
             post(builds, {"title": f"CardsNX v{ver} is out", "url": rel["url"], "color": COLOR,
-                          "description": how, "footer": {"text": f"Build {BUILD}"}, "timestamp": stamp})
+                          "description": how, "footer": {"text": foot}, "timestamp": stamp})
         else:
-            post(builds or news, embed)
-        print("Announced", ver, "build", BUILD)
+            post(builds or news, embed, image)
+        if "--mark" in sys.argv:
+            run("gh", "api", f"repos/{REPO}/git/refs", "-f", f"ref=refs/tags/announced-{tag}",
+                "-f", f"sha={run('git', 'rev-parse', 'HEAD')}")
+        print("Announced", ver)
         return
     downloads = "\n".join([
         "**Update:** NXToggle, or Settings > Updates",

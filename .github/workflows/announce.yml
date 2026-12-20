@@ -1,0 +1,24 @@
+name: Announce on Discord
+
+# Run by hand: says the newest version is out without waiting for its build
+# (tools/announce_build.py; the build then doesn't say it again).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 80
+      - name: Announce on Discord
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILDS_HOOK: ${{ secrets.DISCORD_BUILDS_WEBHOOK }}
+          NEWS_HOOK: ${{ secrets.DISCORD_NEWS_WEBHOOK }}
+        run: python3 tools/announce_build.py --mark
