@@ -865,3 +865,15 @@ Paused	En pausa	Pausado	Пауза	En pause	Pausiert	In pausa	一時停止中	�
 Repeat	Repetir	Repetir	Повтор	Répéter	Wiederholen	Ripeti	リピート	重复
 Repeat one	Repetir una	Repetir uma	Повтор одной	Répéter une	Eine wiederholen	Ripeti uno	1曲リピート	单曲循环
 Volume {n}%	Volumen {n}%	Volume {n}%	Громкость {n}%	Volume {n} %	Lautstärke {n}%	Volume {n}%	音量 {n}%	音量 {n}%
+Last played	Última partida	Última vez jogado	Последний запуск	Dernière partie	Zuletzt gespielt	Ultima partita	最後にプレイ	上次游玩
+Play time	Tiempo de juego	Tempo de jogo	Время в игре	Temps de jeu	Spielzeit	Tempo di gioco	プレイ時間	游戏时间
+Players	Jugadores	Jogadores	Игроки	Joueurs	Spieler	Giocatori	プレイヤー	玩家
+{n} online	{n} en línea	{n} online	{n} в сети	{n} en ligne	{n} online	{n} online	{n} 人オンライン	{n} 人在线
+How should A on a game work?	¿Qué debe hacer A en un juego?	O que o A deve fazer num jogo?	Что делает A на игре?	Que doit faire A sur un jeu ?	Was soll A bei einem Spiel tun?	Cosa deve fare A su un gioco?	ゲームでAを押したときの動作は？	在游戏上按 A 时要做什么？
+You can change it later in Settings > Customisation.	Puedes cambiarlo luego en Ajustes > Personalización.	Você pode mudar depois em Configurações > Personalização.	Это можно изменить в Настройки > Оформление.	Modifiable plus tard dans Paramètres > Personnalisation.	Später änderbar unter Einstellungen > Anpassung.	Puoi cambiarlo dopo in Impostazioni > Personalizzazione.	あとで 設定 > カスタマイズ で変更できます。	之后可在 设置 > 个性化 中更改。
+Straight into the game	Directo al juego	Direto para o jogo	Сразу в игру	Directement dans le jeu	Direkt ins Spiel	Direttamente nel gioco	すぐにゲームへ	直接进入游戏
+A starts it at once	A lo inicia al instante	A inicia na hora	A сразу запускает её	A le lance tout de suite	A startet es sofort	A lo avvia subito	Aですぐに起動	按 A 立即启动
+A game page first	Primero la página del juego	Primeiro a página do jogo	Сначала страница игры	D'abord la page du jeu	Zuerst die Spielseite	Prima la pagina del gioco	まずゲームページ	先打开游戏页面
+A big Play button, play time, last played and achievements	Un gran botón Jugar, tiempo de juego, última partida y logros	Um botão Jogar grande, tempo de jogo, última vez e conquistas	Большая кнопка «Играть», время в игре, последний запуск и достижения	Un grand bouton Jouer, le temps de jeu, la dernière partie et les succès	Ein großer Spielen-Knopf, Spielzeit, zuletzt gespielt und Erfolge	Un grande pulsante Gioca, tempo di gioco, ultima partita e obiettivi	大きなプレイボタン、プレイ時間、最後にプレイ、実績	大大的开始按钮、游戏时间、上次游玩和成就
+A on a game (SmokeNX)	A en un juego (SmokeNX)	A num jogo (SmokeNX)	A на игре (SmokeNX)	A sur un jeu (SmokeNX)	A bei einem Spiel (SmokeNX)	A su un gioco (SmokeNX)	ゲームでのA（SmokeNX）	在游戏上按 A（SmokeNX）
+SmokeNX: A starts the game, or opens its page with a big Play button	SmokeNX: A inicia el juego o abre su página con un gran botón Jugar	SmokeNX: A inicia o jogo ou abre a página dele com um botão Jogar grande	SmokeNX: A запускает игру или открывает её страницу с большой кнопкой «Играть»	SmokeNX : A lance le jeu ou ouvre sa page avec un grand bouton Jouer	SmokeNX: A startet das Spiel oder öffnet seine Seite mit großem Spielen-Knopf	SmokeNX: A avvia il gioco o apre la sua pagina con un grande pulsante Gioca	SmokeNX：Aでゲームを起動、または大きなプレイボタンのあるページを開く	SmokeNX：按 A 启动游戏，或打开带大开始按钮的页面

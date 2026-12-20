@@ -699,6 +699,20 @@ private:
     float m_dotsRepeatAt = 0.f, m_dotsDragY = 0.f; // the menu: holding up / down repeats; a finger drags the list
     int m_dotsDragRow = 0;
     bool m_dotsDragging = false;
+    float m_dotsScroll = -1.f, m_dotsVel = 0.f, m_dotsMax = 0.f, m_dotsLastT = 0.f, m_dotsTouchT = 0.f; // (-1: just opened)
+    bool m_dotsFree = false; // a finger moved the list (it stays there until the d-pad is used)
+    int m_dotsMid = 0;       // the row in the middle of what's shown
+    // SmokeNX: A on a game opens its page first (Settings > Customisation); asked the first time.
+    void openGamePage();
+    void updateGamePage(float dt);
+    void drawGamePage(nxui::Renderer& r);
+    void gamePageDo(int button);
+    void updateAskPlay(float dt);
+    void drawAskPlay(nxui::Renderer& r);
+    bool m_gamePageOpen = false, m_askPlayOpen = false;
+    float m_gamePageIn = 1.f, m_askPlayIn = 1.f;
+    int m_gamePageBtn = 0, m_askPlaySel = 0, m_gamePageDone = 0, m_gamePageTotal = 0;
+    nxui::Rect m_gamePageHits[3]{}, m_askPlayHits[2]{};
     float m_steamBellX = 1000.f;                                            // where the bar's bell was drawn
     float m_steamTopX[kTopCount]{}; // SmokeNX: where music, sort, settings and power sit in the top bar
     bool soft() const { return m_settings.style == 2; }
