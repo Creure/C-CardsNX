@@ -905,7 +905,7 @@ bool CardsActivity::onCreate() {
                                  "power", "music", "news", "discord", "arrows", "wifi", "airplane",
                                  "sun", "speaker", "prev", "next", "pause", "repeat", "shuffle", "playlist",
                                  "moon", "restart", "hekate", "download", "trash", "pad", "nextendo", "bluetooth", "trophy",
-                                 "menu", "cube", "store", "two_news", "two_shop", "two_album", "two_grid", "two_music", "two_sort", "two_gear", "two_power", "playc", "folder", "photo", "check", "history", "az", "trend",
+                                 "menu", "cube", "store", "two_news", "two_shop", "two_album", "two_grid", "two_music", "two_sort", "two_gear", "two_power", "two_wifi", "playc", "folder", "photo", "check", "history", "az", "trend",
                                  "order", "sdcard", "gamecard", "gamecard-required", "search", "grid"}) {
             std::ifstream in(std::string(kAssets) + "icons/" + name + ".png", std::ios::binary | std::ios::ate);
             if (!in) continue;
@@ -13365,7 +13365,7 @@ void CardsActivity::drawTopBar2os(nxui::Renderer& r, float a) {
         text(std::to_string(charge), big, 1.f, kTwoInk);
     }
     x -= 22.f;
-    icon(r, "wifi", x - 13.75f, y, 27.5f, kTwoInk.withAlpha(a));
+    icon(r, "two_wifi", x - 13.75f, y, 27.5f, kTwoInk.withAlpha(a)); // (2on1's: as wide as its spot)
     x -= 27.5f + 26.f;
     std::string time = m_clock, half;
     if (time.size() > 3 && (!time.compare(time.size() - 3, 3, " AM") || !time.compare(time.size() - 3, 3, " PM"))) {
