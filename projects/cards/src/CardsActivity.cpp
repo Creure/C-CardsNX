@@ -107,12 +107,32 @@ constexpr float kM3CardsRight = 1184.f; // (the cards: four whole ones; the next
 const nxui::Color kSteamBack(0.039f, 0.039f, 0.055f, 1.f); // SteamOS: the dark under everything
 constexpr float kSteamTopY = 36.f;                         // ...and its bar's middle
 // 2OS: the Switch 2 HOME's colours (dark).
-const nxui::Color kTwoBack(0.110f, 0.110f, 0.110f, 1.f);    // #1c1c1c, behind everything
-const nxui::Color kTwoPill(0.184f, 0.184f, 0.184f, 1.f);    // #2f2f2f, the round buttons' pill
-const nxui::Color kTwoTitle(0.388f, 0.733f, 0.851f, 1.f);   // #63bbd9, the chosen one's name
-const nxui::Color kTwoText(0.906f, 0.906f, 0.906f, 1.f);    // #e7e7e7, the hints
-const nxui::Color kTwoGrey(0.773f, 0.769f, 0.780f, 1.f);    // #c5c4c7, the plain icons
-const nxui::Color kTwoGreen(0.110f, 0.745f, 0.157f, 1.f);   // #1cbe28, how many are online
+// (set by twoTheme: the dark look's values here, the white one's from 2on1's own palette)
+nxui::Color kTwoBack(0.110f, 0.110f, 0.110f, 1.f);    // #1c1c1c, behind everything
+nxui::Color kTwoPill(0.184f, 0.184f, 0.184f, 1.f);    // #2f2f2f, the round buttons' pill
+nxui::Color kTwoTitle(0.388f, 0.733f, 0.851f, 1.f);   // #63bbd9, the chosen one's name
+nxui::Color kTwoText(0.906f, 0.906f, 0.906f, 1.f);    // #e7e7e7, the hints
+nxui::Color kTwoGrey(0.773f, 0.769f, 0.780f, 1.f);    // #c5c4c7, the plain icons
+nxui::Color kTwoGreen(0.110f, 0.745f, 0.157f, 1.f);   // #1cbe28, how many are online
+nxui::Color kTwoInk(1.f, 1.f, 1.f, 1.f);              // the time, the charge, words on a page
+nxui::Color kTwoSub(0.690f, 0.690f, 0.690f, 1.f);     // smaller words
+nxui::Color kTwoLine(0.424f, 0.424f, 0.424f, 1.f);    // the pages' lines
+nxui::Color kTwoSelect(0.235f, 0.235f, 0.235f, 1.f);  // under what's chosen on a page
+nxui::Color kTwoAccent(0.125f, 0.800f, 1.f, 1.f);     // what's chosen on a page, values
+void twoTheme(bool white) {
+    auto c = [](int r, int g, int b) { return nxui::Color(r / 255.f, g / 255.f, b / 255.f, 1.f); };
+    kTwoBack = white ? c(235, 235, 235) : c(28, 28, 28);
+    kTwoPill = white ? c(244, 244, 244) : c(47, 47, 47);
+    kTwoTitle = white ? c(19, 72, 124) : c(99, 187, 217);
+    kTwoText = white ? c(16, 16, 16) : c(231, 231, 231);
+    kTwoGrey = white ? c(88, 88, 94) : c(197, 196, 199);
+    kTwoGreen = white ? c(32, 176, 0) : c(28, 190, 40);
+    kTwoInk = white ? c(16, 16, 16) : c(255, 255, 255);
+    kTwoSub = white ? c(106, 106, 112) : c(176, 176, 176);
+    kTwoLine = white ? c(162, 162, 162) : c(108, 108, 108);
+    kTwoSelect = white ? c(250, 250, 250) : c(60, 60, 60);
+    kTwoAccent = white ? c(2, 102, 216) : c(32, 204, 255);
+}
 const nxui::Color kTwoNews(0.247f, 0.635f, 0.290f, 1.f);    // the coloured icons: green, red, blue, teal
 const nxui::Color kTwoShop(0.839f, 0.341f, 0.286f, 1.f);
 const nxui::Color kTwoAlbumC(0.388f, 0.533f, 0.843f, 1.f);
@@ -8662,6 +8682,11 @@ void CardsActivity::buildSettings() {
             m_settings.deckPlay = m_settings.deckPlay == 1 ? 0 : 1;
             save();
         }, "SmokeNX: A starts the game, or opens its page with a big Play button"));
+    look.rows.push_back(choice("2OS look", [this]() { return std::string(m_settings.twoLight ? "White" : "Dark"); },
+        [this, save](int) {
+            m_settings.twoLight = !m_settings.twoLight;
+            save();
+        }, "2OS: dark or white, as the Switch 2's themes are"));
     look.rows.push_back(choice("Layout", [this]() { return std::string(halo() ? "Halo" : "Default"); },
         [this, save](int) {
             m_settings.layout = halo() ? 0 : 1;
@@ -10969,7 +10994,8 @@ bool CardsActivity::handleTouch() {
             m_sheetDragFrom = m_sheetScroll;
             m_sheetDragging = false;
         }
-        if (in.isTouching() && x >= kRowsX - 10.f && kSheet.contains(x, y)) { // dragging the rows: they follow
+        const nxui::Rect page = twoOs() ? nxui::Rect{0.f, 0.f, 1280.f, 720.f} : kSheet; // (2OS: all the screen)
+        if (in.isTouching() && x >= kRowsX - 10.f && page.contains(x, y) && y < 640.f) { // dragging the rows: they follow
             if (!m_sheetDragging && std::abs(y - m_sheetDragY) > 12.f) m_sheetDragging = true;
             if (m_sheetDragging) {
                 auto& rows = m_sheet[(size_t)m_sheetSec].rows;
@@ -10984,9 +11010,18 @@ bool CardsActivity::handleTouch() {
             m_sheetDragging = false;
             return true;
         }
-        if (!kSheet.contains(x, y)) {
+        if (!page.contains(x, y)) {
             m_sheetOpen = false;
             m_audio.play("hide_modal");
+            return true;
+        }
+        if (twoOs() && y >= 640.f) { // 2OS: the hints
+            for (const auto& hit : m_sheetHits)
+                if (hit.first.contains(x, y)) {
+                    auto run = hit.second;
+                    run();
+                    break;
+                }
             return true;
         }
         if (x < kRowsX - 10.f) { // a section
@@ -11007,7 +11042,8 @@ bool CardsActivity::handleTouch() {
         if (y < kSheetTop || y > kRowsBottom || r >= static_cast<int>(rows.size()) || rows[(size_t)r].kind == MenuItem::Header) return true;
         m_sheetOnRows = true;
         m_sheetRow = r;
-        const nxui::Rect row{kRowsX, kSheetTop + sheetRowY(rows, (size_t)r) - m_sheetScroll, kRowsW, kRowH - 8.f};
+        const nxui::Rect row = twoOs() ? nxui::Rect{455.f, kSheetTop + sheetRowY(rows, (size_t)r) - m_sheetScroll, 781.f, kRowH - 8.f}
+                                       : nxui::Rect{kRowsX, kSheetTop + sheetRowY(rows, (size_t)r) - m_sheetScroll, kRowsW, kRowH - 8.f};
         if (tapRow(rows[(size_t)r], row, row.x + row.width - 18.f - 220.f, 220.f) && rows[(size_t)r].run) {
             m_audio.play("activation");
             auto run = rows[(size_t)r].run;
@@ -12703,6 +12739,7 @@ void CardsActivity::drawGameStyleBack(nxui::Renderer& r) {
 }
 
 void CardsActivity::drawBackground(nxui::Renderer& r) {
+    twoTheme(m_settings.twoLight);
     if (m_settings.gameStyle) {
         drawGameStyleBack(r);
         const int gs = m_settings.gameStyle;
@@ -13270,7 +13307,7 @@ void CardsActivity::drawTopBar2os(nxui::Renderer& r, float a) {
     const float face = 70.f;
     const nxui::Rect faceRect{54.f, y - face * 0.5f, face, face};
     if (m_avatar && m_avatar->valid()) r.drawTextureRounded(m_avatar.get(), faceRect, face * 0.5f, kWhite.withAlpha(a));
-    else r.drawCircle({faceRect.x + face * 0.5f, y}, face * 0.5f, nxui::Color(1.f, 1.f, 1.f, 0.22f * a), 40);
+    else r.drawCircle({faceRect.x + face * 0.5f, y}, face * 0.5f, kTwoInk.withAlpha(0.2f * a), 40);
     if (m_zone == Zone::Top && !m_moving) rainbowRing(r, scaled(faceRect, 1.26f), face * 0.63f, 4.5f, a, twoOsTurn());
     m_userHit = scaled(faceRect, 1.2f);
     m_steamHits.push_back({m_userHit, [this]() {
@@ -13301,21 +13338,21 @@ void CardsActivity::drawTopBar2os(nxui::Renderer& r, float a) {
     };
     const int charge = m_battery.empty() ? -1 : std::atoi(m_battery.c_str());
     const nxui::Rect bat{1181.f, y - 10.f, 34.5f, 20.f};
-    r.drawRoundedRectOutline(bat, kWhite.withAlpha(a), 6.f, 2.2f);
-    r.drawRoundedRect({bat.x + bat.width + 1.5f, y - 3.f, 2.5f, 6.f}, kWhite.withAlpha(a), 1.f);
+    r.drawRoundedRectOutline(bat, kTwoInk.withAlpha(a), 6.f, 2.2f);
+    r.drawRoundedRect({bat.x + bat.width + 1.5f, y - 3.f, 2.5f, 6.f}, kTwoInk.withAlpha(a), 1.f);
     if (charge >= 0)
         r.drawRoundedRect({bat.x + 4.f, bat.y + 4.f, std::max(2.f, (bat.width - 8.f) * clamp01(static_cast<float>(charge) / 100.f)), bat.height - 8.f},
-                          (charge <= 15 ? kRed : kWhite).withAlpha(a), 2.5f);
+                          (charge <= 15 ? kRed : kTwoInk).withAlpha(a), 2.5f);
     if (m_charging)
         switchu::battery_drawing::drawLightningBolt(r, {bat.x + 7.f, bat.y - 1.f, 20.f, 21.f}, kWhite.withAlpha(a), nxui::Color(0.f, 0.f, 0.f, 0.3f * a), 0.f);
     x = bat.x - 7.f;
     if (charge >= 0) {
-        text("%", small, 1.f, kWhite, drop);
+        text("%", small, 1.f, kTwoInk, drop);
         x -= 1.f;
-        text(std::to_string(charge), big, 1.f, kWhite);
+        text(std::to_string(charge), big, 1.f, kTwoInk);
     }
     x -= 22.f;
-    icon(r, "wifi", x - 13.75f, y, 27.5f, kWhite.withAlpha(a));
+    icon(r, "wifi", x - 13.75f, y, 27.5f, kTwoInk.withAlpha(a));
     x -= 27.5f + 26.f;
     std::string time = m_clock, half;
     if (time.size() > 3 && (!time.compare(time.size() - 3, 3, " AM") || !time.compare(time.size() - 3, 3, " PM"))) {
@@ -13323,10 +13360,10 @@ void CardsActivity::drawTopBar2os(nxui::Renderer& r, float a) {
         time.resize(time.size() - 3);
     }
     if (!half.empty()) {
-        text(half, small, 1.f, kWhite, drop);
+        text(half, small, 1.f, kTwoInk, drop);
         x -= 7.f;
     }
-    text(time, big, 1.f, kWhite);
+    text(time, big, 1.f, kTwoInk);
     if (m_settings.showTemp && m_temp >= 0) {
         x -= 26.f;
         text(std::to_string(m_temp) + "\xC2\xB0", m_fPill, 1.f, kTwoGrey);
@@ -13378,7 +13415,7 @@ void CardsActivity::drawPanel2os(nxui::Renderer& r, float a) {
         const bool on = focused && i == at;
         const float pr = m_pressZone == 2 && m_pressIndex == i ? std::sin(clamp01(m_pressT) * 3.14159f) : 0.f;
         const float s = (on ? 1.06f : 1.f) * (1.f - 0.1f * pr);
-        if (on) r.drawCircle({cx, cy}, 41.f * s, kWhite.withAlpha(0.1f * a), 48);
+        if (on) r.drawCircle({cx, cy}, 41.f * s, kTwoInk.withAlpha(0.08f * a), 48);
         std::string label;
         bool drawn = false;
         if (b == kTopDiscord) { // (in the red disc's place: Discord's own colour)
@@ -13432,22 +13469,7 @@ void CardsActivity::drawPanel2os(nxui::Renderer& r, float a) {
                                    activateTwoOs(i);
                                }});
     }
-    // The console at the left, as the Switch 2 has it (its controllers); the hints at the right.
-    const float hy = 684.f + 10.f * (1.f - a);
-    const nxui::Color hint = kTwoText.withAlpha(a), ink = kTwoBack.withAlpha(a);
-    r.drawRoundedRect({52.f, hy - 15.f, 14.f, 30.f}, hint, 6.5f);
-    r.drawRoundedRect({108.f, hy - 15.f, 14.f, 30.f}, hint, 6.5f);
-    r.drawRectOutline({64.f, hy - 13.5f, 46.f, 27.f}, hint, 3.f);
-    for (float jx : {59.f, 115.f}) {
-        r.drawCircle({jx, hy - 7.f}, 1.8f, ink, 12);
-        r.drawCircle({jx, hy + 4.f}, 2.4f, ink, 12);
-    }
-    struct Hint {
-        const char* key;
-        std::string word;
-        std::function<void()> run;
-    };
-    std::vector<Hint> hints{{"-", tr("Menu"), [this]() { openDots(); }}};
+    std::vector<TwoHint> hints{{"-", tr("Menu"), [this]() { openDots(); }}};
     if (m_zone == Zone::Cards) {
         hints.push_back({"+", tr("Options"), [this]() { openOptions(); }});
         hints.push_back({"A", tr(games().empty() ? "Select" : m_page == kGames ? "Play" : "Open"), [this]() {
@@ -13461,6 +13483,21 @@ void CardsActivity::drawPanel2os(nxui::Renderer& r, float a) {
                              else activateTwoOs(m_bottomSel);
                          }});
         hints.push_back({"B", tr("Back"), [this]() { m_zone = Zone::Cards; }});
+    }
+    drawFooter2os(r, a, hints, m_steamHits);
+}
+
+// 2OS's bottom line: the console at the left, as the Switch 2 has it (its controllers); the hints at the right.
+void CardsActivity::drawFooter2os(nxui::Renderer& r, float a, const std::vector<TwoHint>& hints,
+                                  std::vector<std::pair<nxui::Rect, std::function<void()>>>& hits) {
+    const float hy = 684.f + 10.f * (1.f - a);
+    const nxui::Color hint = kTwoText.withAlpha(a), ink = kTwoBack.withAlpha(a);
+    r.drawRoundedRect({52.f, hy - 15.f, 14.f, 30.f}, hint, 6.5f);
+    r.drawRoundedRect({108.f, hy - 15.f, 14.f, 30.f}, hint, 6.5f);
+    r.drawRectOutline({64.f, hy - 13.5f, 46.f, 27.f}, hint, 3.f);
+    for (float jx : {59.f, 115.f}) {
+        r.drawCircle({jx, hy - 7.f}, 1.8f, ink, 12);
+        r.drawCircle({jx, hy + 4.f}, 2.4f, ink, 12);
     }
     // 2on1's measures: a 24 px key, 15 px to its word, 44 px to the next hint, the words in the lighter weight
     nxui::Font& hf = m_twoFontsOk ? m_fTwoHint : m_fLabel;
@@ -13476,7 +13513,7 @@ void CardsActivity::drawPanel2os(nxui::Renderer& r, float a) {
             const float mw = measured(hf, mark).x;
             x -= mw;
             textMid(r, hf, mark, x, hy, hint);
-            m_steamHits.push_back({{x - 6.f, hy - 22.f, mw + 15.f + ww + 12.f, 44.f}, it->run});
+            hits.push_back({{x - 6.f, hy - 22.f, mw + 15.f + ww + 12.f, 44.f}, it->run});
             x -= 44.f;
             continue;
         }
@@ -13493,9 +13530,94 @@ void CardsActivity::drawPanel2os(nxui::Renderer& r, float a) {
             const auto m = measured(m_fBadge, it->key);
             textMid(r, m_fBadge, it->key, kx - m.x * sc * 0.5f, hy, ink, sc);
         }
-        m_steamHits.push_back({{x - 6.f, hy - 22.f, 24.f + 15.f + ww + 12.f, 44.f}, it->run});
+        hits.push_back({{x - 6.f, hy - 22.f, 24.f + 15.f + ww + 12.f, 44.f}, it->run});
         x -= 44.f;
     }
+}
+
+// 2OS's Settings, as the Switch 2's own pages: a header line, the sections listed at the left (the chosen one
+// on a card with the turning ring and a bar), a line down, the rows at the right with lines between, the bottom
+// line, the console and the hints. Dark or white (Customisation > 2OS look); measured from 2on1's user page.
+void CardsActivity::drawSheet2os(nxui::Renderer& r) {
+    const float a = easeOut(m_sheetIn);
+    loadTwoFonts();
+    nxui::Font& big = m_twoFontsOk ? m_fTwoHint : m_fPill;
+    nxui::Font& head = m_twoFontsOk ? m_fTwoTitle : m_fLabel;
+    nxui::Font& small = m_twoFontsOk ? m_fTwoSmall : m_fBody;
+    const float turn = twoOsTurn();
+    r.drawRect({0.f, 0.f, 1280.f, 720.f}, kTwoBack.withAlpha(a));
+    // The header: Settings' icon and name, a line under them.
+    icon(r, "two_gear", 91.f, 51.f, 64.f, kTwoInk.withAlpha(a));
+    textMid(r, head, "Settings", 132.f, 51.f, kTwoInk.withAlpha(a));
+    r.drawRect({30.f, 87.f, 1220.f, 1.f}, kTwoLine.withAlpha(a));
+    r.drawRect({30.f, 647.f, 1220.f, 1.f}, kTwoLine.withAlpha(a));
+    r.drawRect({426.f, 95.f, 1.f, 545.f}, kTwoLine.withAlpha(a));
+
+    // The sections (where a tap finds them: kSheetTop, secH).
+    const float h = secH(m_sheet.size());
+    for (size_t i = 0; i < m_sheet.size(); ++i) {
+        const nxui::Rect row{77.f, kSheetTop + h * static_cast<float>(i), 306.f, h - 4.f};
+        const bool on = static_cast<int>(i) == m_sheetSec;
+        const float cy = row.y + row.height * 0.5f;
+        if (on && !m_sheetOnRows) {
+            r.drawRoundedRect(row, kTwoSelect.withAlpha(a), 12.f);
+            rainbowRing(r, {row.x - 4.f, row.y - 4.f, row.width + 8.f, row.height + 8.f}, 15.f, 3.5f, a, turn);
+        }
+        if (on) r.drawRoundedRect({88.f, cy - row.height * 0.5f + 8.f, 3.5f, row.height - 16.f}, kTwoAccent.withAlpha(a), 1.5f);
+        textMid(r, big, fit(big, m_sheet[i].name, 270.f), 100.f, cy, (on ? kTwoAccent : kTwoInk).withAlpha(a));
+    }
+
+    // The rows (kept in view as Settings' own sheet does; the same places a tap finds).
+    auto& rows = m_sheet[(size_t)m_sheetSec].rows;
+    const float visible = kRowsBottom - kSheetTop;
+    const float want = std::clamp(sheetRowY(rows, (size_t)m_sheetRow) - visible * 0.5f + kRowH * 0.5f, 0.f,
+                                  std::max(0.f, sheetRowY(rows, rows.size()) - visible));
+    if (!m_sheetFree) m_sheetScroll += (want - m_sheetScroll) * (m_settings.motion ? 0.25f : 1.f);
+    const float ra = a * easeOut(m_sheetRowsIn), slide = 24.f * (1.f - easeOut(m_sheetRowsIn));
+    constexpr float kX = 455.f, kW = 781.f;
+    r.pushClipRect({kX - 8.f, kSheetTop - 6.f, kW + 16.f, visible + 12.f});
+    m_rowsTwo = true;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const bool isHeading = rows[i].kind == MenuItem::Header;
+        const nxui::Rect row{kX + slide, kSheetTop + sheetRowY(rows, i) - m_sheetScroll, kW, (isHeading ? kHeadH : kRowH) - 8.f};
+        if (row.y > kRowsBottom || row.y + row.height < kSheetTop) continue;
+        if (isHeading) {
+            textMid(r, small, rows[i].label, row.x + 18.f, row.y + row.height * 0.5f + 8.f, kTwoSub.withAlpha(ra));
+            continue;
+        }
+        const int at = static_cast<int>(i);
+        const bool chosen = m_sheetOnRows && at == m_sheetRow;
+        if (i + 1 < rows.size() && rows[i + 1].kind != MenuItem::Header)
+            r.drawRect({row.x + 10.f, row.y + row.height + 3.5f, row.width - 20.f, 1.f}, kTwoLine.withAlpha(0.6f * ra));
+        if (chosen) rainbowRing(r, {row.x - 4.f, row.y - 4.f, row.width + 8.f, row.height + 8.f}, 15.f, 3.5f, ra, turn);
+        drawRow(r, rows[i], row, chosen, ra, true);
+    }
+    m_rowsTwo = false;
+    r.popClipRect();
+    // The scroll bar at the right edge (when there's more than fits).
+    const float total = sheetRowY(rows, rows.size());
+    if (total > visible + 1.f) {
+        const float th = std::max(40.f, visible * visible / total);
+        const float ty = kSheetTop + (visible - th) * clamp01(m_sheetScroll / (total - visible));
+        r.drawRoundedRect({1263.f, ty, 4.f, th}, kTwoLine.withAlpha(0.8f * a), 2.f);
+    }
+    m_sheetHits.clear();
+    std::vector<TwoHint> hints{{"B", tr("Back"), [this]() {
+                                    m_sheetOpen = false;
+                                    m_audio.play("hide_modal");
+                                }},
+                               {"A", tr("OK"), [this]() {
+                                    auto& rs = m_sheet[(size_t)m_sheetSec].rows;
+                                    if (!m_sheetOnRows) {
+                                        m_sheetOnRows = true;
+                                        return;
+                                    }
+                                    if (m_sheetRow >= 0 && m_sheetRow < static_cast<int>(rs.size()) && rs[(size_t)m_sheetRow].run) {
+                                        auto run = rs[(size_t)m_sheetRow].run;
+                                        run();
+                                    }
+                                }}};
+    drawFooter2os(r, a, hints, m_sheetHits);
 }
 
 float CardsActivity::haloFade(int index) const {
@@ -13781,7 +13903,7 @@ void CardsActivity::drawCardExtras(nxui::Renderer& r) {
                 const float ts = card.width / kCardW, fitted = fitScale(m_fLabel, g.name, kCardW - 24.f), ns = fitted * ts;
                 const std::string name = fit(m_fLabel, g.name, kCardW - 24.f, fitted);
                 r.drawText(name, {card.x + (card.width - measured(m_fLabel, name).x * ns) * 0.5f, iconRect.y + side + 26.f * sc},
-                           &m_fLabel, kWhite.withAlpha(alpha), ns);
+                           &m_fLabel, (twoOs() ? kTwoInk : kWhite).withAlpha(alpha), ns);
                 const std::string about = !g.action.empty() ? g.author
                                         : g.path.empty() ? lastPlayed(g.lastPlayed) // installed: a forwarder, a game without a cover
                                         : !g.author.empty() ? g.author : tr("Homebrew");
@@ -15085,6 +15207,61 @@ void CardsActivity::drawPowerM3(nxui::Renderer& r) {
 
 // One row: a toggle switch, a slider, a choice (< value >), a value, or an action.
 void CardsActivity::drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect& row, bool chosen, float a, bool wide) {
+    if (m_rowsTwo) { // 2OS's page: its words in the console's type, ink and blue on its own grey (or white)
+        const bool sys = m_twoFontsOk;
+        nxui::Font& lf = sys ? m_fTwoHint : m_fPill;
+        nxui::Font& df = sys ? m_fTwoSmall : m_fBody;
+        if (chosen) r.drawRoundedRect(row, kTwoSelect.withAlpha(a), 12.f);
+        const float cy = row.y + row.height * 0.5f, right = row.x + row.width - 20.f;
+        float x = row.x + 20.f;
+        if (item.picture) {
+            const float s = std::min(40.f, row.height - 10.f);
+            r.drawTextureRounded(item.picture, {x, cy - s * 0.5f, s, s}, s * 0.5f, kWhite.withAlpha(a));
+            x += s + 14.f;
+        }
+        float control = 0.f;
+        if (item.kind == MenuItem::Toggle) { // the Switch's switch: blue on, grey off
+            const float on = item.level ? item.level() : 0.f;
+            if (item.anim < 0.f) item.anim = on;
+            item.anim += (on - item.anim) * (m_settings.motion ? 0.3f : 1.f);
+            const nxui::Rect track{right - 52.f, cy - 15.f, 52.f, 30.f};
+            r.drawRoundedRect(track, mixed(kTwoLine, kTwoAccent, item.anim).withAlpha(a), 15.f);
+            r.drawCircle({track.x + 15.f + 22.f * item.anim, cy}, 12.f, kWhite.withAlpha(a), 24);
+            control = 66.f;
+        } else if (item.kind == MenuItem::Slider) {
+            const float v = item.level ? clamp01(item.level()) : 0.f;
+            const nxui::Rect bar{right - 220.f, cy - 3.f, 220.f, 6.f};
+            r.drawRoundedRect(bar, kTwoLine.withAlpha(a), 3.f);
+            r.drawRoundedRect({bar.x, bar.y, std::max(6.f, bar.width * v), bar.height}, kTwoAccent.withAlpha(a), 3.f);
+            r.drawCircle({bar.x + bar.width * v, cy}, 11.f, kTwoAccent.withAlpha(a), 24);
+            const std::string pct = item.value ? item.value() : std::string();
+            textMid(r, df, pct, bar.x - 16.f - measured(df, pct).x, cy, kTwoSub.withAlpha(a));
+            control = 290.f;
+        } else {
+            const std::string v = item.value ? item.value() : std::string();
+            const float arrow = item.kind == MenuItem::Action && !item.danger ? 20.f : 0.f;
+            if (arrow > 0.f) chevron(r, right - 6.f, cy, 14.f, kTwoSub.withAlpha(a));
+            if (!v.empty()) {
+                const float maxV = std::max(120.f, right - arrow - x - measured(lf, item.label).x - 30.f);
+                const std::string shown = fit(lf, v, maxV);
+                const float vw = measured(lf, shown).x;
+                textMid(r, lf, shown, right - arrow - vw, cy, (item.kind == MenuItem::Info ? kTwoSub : kTwoAccent).withAlpha(a));
+                control = vw + 16.f + arrow;
+            } else {
+                control = arrow;
+            }
+        }
+        const float room = right - control - x;
+        const nxui::Color label = item.danger ? nxui::Color(0.86f, 0.2f, 0.18f, a)
+                                : item.kind == MenuItem::Info && !item.value ? kTwoSub.withAlpha(a) : kTwoInk.withAlpha(a);
+        if (!item.detail.empty()) {
+            textMid(r, lf, fit(lf, item.label, room), x, cy - 11.f, label);
+            textMid(r, df, fit(df, item.detail, room, 0.85f), x, cy + 14.f, kTwoSub.withAlpha(a), 0.85f);
+        } else {
+            textMid(r, lf, fit(lf, item.label, room), x, cy, label);
+        }
+        return;
+    }
     const float ring = 0.8f + 0.2f * std::sin(m_decoTime * 5.f);
     if (chosen) {
         r.drawRoundedRect(row, nxui::Color(1.f, 1.f, 1.f, 0.12f * a), 16.f);
@@ -15461,6 +15638,7 @@ void CardsActivity::drawQuick(nxui::Renderer& r) {
 // Settings: a glass sheet, its sections on the left and their rows on the right.
 void CardsActivity::drawSheet(nxui::Renderer& r) {
     if (!m_sheetOpen || m_sheet.empty()) return;
+    if (twoOs()) return drawSheet2os(r);
     const float a = easeOut(m_sheetIn);
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.45f * a));
     const nxui::Rect sheet = scaled(kSheet, 0.95f + 0.05f * a);

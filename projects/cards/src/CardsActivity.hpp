@@ -806,6 +806,16 @@ private:
     void drawPopup(nxui::Renderer& r);
     void drawSheet(nxui::Renderer& r);
     void drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect& row, bool chosen, float a, bool wide);
+    void drawSheet2os(nxui::Renderer& r); // 2OS's Settings: the Switch 2's own pages (a list at the left, rows at the right)
+    bool m_rowsTwo = false;               // drawRow in 2OS's colours and type (Settings only: the popups stay dark)
+    struct TwoHint {
+        const char* key;
+        std::string word;
+        std::function<void()> run;
+    };
+    void drawFooter2os(nxui::Renderer& r, float a, const std::vector<TwoHint>& hints,
+                       std::vector<std::pair<nxui::Rect, std::function<void()>>>& hits);
+    std::vector<std::pair<nxui::Rect, std::function<void()>>> m_sheetHits; // 2OS Settings' hints (touch)
     // A menu's foot: each button in a glass pill, then what it does (right-aligned).
     void drawHints(nxui::Renderer& r, float right, float cy,
                    std::initializer_list<std::pair<const char*, const char*>> hints, float a);
