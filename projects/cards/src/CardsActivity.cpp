@@ -13242,10 +13242,30 @@ void CardsActivity::activateTwoOs(int index) {
 
 // 2OS's top: you at the left (how many are playing online in green over you), the page beside you; the time,
 // Wi-Fi and the battery at the right (and the temperature and free space, when they're on).
+void CardsActivity::loadTwoFonts() {
+    if (m_twoFontsTried) return;
+    m_twoFontsTried = true;
+    PlFontData sys{};
+    if (g_safeStart || R_FAILED(plGetSharedFontByType(&sys, PlSharedFontType_Standard))) return;
+    auto& gpu = app().gpu();
+    auto& ren = app().renderer();
+    nxui::Font probe; // at 100 to find the sizes giving 2on1's widths (its cover, at 1280 x 720)
+    if (!probe.loadMemory(gpu, ren, sys.address, sys.size, 100)) return;
+    auto size = [&](const char* s, float want) {
+        return std::max(8, static_cast<int>(std::lround(100.f * want / std::max(1.f, probe.measure(s).x))));
+    };
+    m_twoFontsOk = m_fTwoHint.loadMemory(gpu, ren, sys.address, sys.size, size("Options", 87.5f))
+                && m_fTwoTitle.loadMemory(gpu, ren, sys.address, sys.size, size("sphaira", 84.f))
+                && m_fTwoClock.loadMemory(gpu, ren, sys.address, sys.size, size("4:49", 58.5f))
+                && m_fTwoSmall.loadMemory(gpu, ren, sys.address, sys.size, size("PM", 27.5f));
+}
+
 void CardsActivity::drawTopBar2os(nxui::Renderer& r, float a) {
     m_steamHits.clear(); // (what a tap does where: these, then the pill's and the hints' (drawPanel2os))
     m_playersHit = {};
     if (a <= 0.001f) return;
+    loadTwoFonts();
+    const bool sys = m_twoFontsOk;
     const float y = 62.f - 14.f * (1.f - a);
     const float face = 70.f;
     const nxui::Rect faceRect{54.f, y - face * 0.5f, face, face};
@@ -13260,21 +13280,27 @@ void CardsActivity::drawTopBar2os(nxui::Renderer& r, float a) {
     if (m_settings.players && m_playersTotal >= 0) {
         const std::string n = std::to_string(m_playersTotal);
         const float w = measured(m_fBadge, n).x * 0.8f;
-        textMid(r, m_fBadge, n, faceRect.x + face * 0.5f - w * 0.5f, y - 44.f, kTwoGreen.withAlpha(a), 0.8f);
+        textMid(r, m_fBadge, n, faceRect.x + face * 0.5f - w * 0.5f, y - 39.f, kTwoGreen.withAlpha(a), 0.8f);
         m_playersHit = {faceRect.x + face * 0.5f - 22.f, y - 58.f, 44.f, 26.f};
         m_steamHits.push_back({m_playersHit, [this]() { activateTop(kTopPlayers); }});
     }
     if (pageCount() > 1) { // which page this is (ZL / ZR)
-        const std::string page = fit(m_fLabel, pageName(m_page), 420.f);
-        textMid(r, m_fLabel, page, faceRect.x + face + 22.f, y, kTwoGrey.withAlpha(a));
+        nxui::Font& pf = sys ? m_fTwoHint : m_fLabel;
+        const std::string page = fit(pf, pageName(m_page), 420.f);
+        textMid(r, pf, page, faceRect.x + face + 22.f, y, kTwoGrey.withAlpha(a));
     }
+    // 2on1's top right, measured: the battery 1181..1219.5, 7 px to the charge (its % small), 22 to the wifi
+    // (27.5 wide), 26 to the clock (its AM / PM small, 7 px off), all in the console's font.
+    nxui::Font& big = sys ? m_fTwoClock : m_fLabel;
+    nxui::Font& small = sys ? m_fTwoSmall : m_fBadge;
+    const float drop = sys ? 0.36f * static_cast<float>(m_fTwoClock.ptSize() - m_fTwoSmall.ptSize()) : 2.f; // (small on the same line)
     float x = 1220.f;
-    auto text = [&](const std::string& s, nxui::Font& f, float scale, const nxui::Color& c) { // right-aligned at x; x moves past it
+    auto text = [&](const std::string& s, nxui::Font& f, float scale, const nxui::Color& c, float dy = 0.f) { // right-aligned at x
         x -= measured(f, s).x * scale;
-        textMid(r, f, s, x, y, c.withAlpha(a), scale);
+        textMid(r, f, s, x, y + dy, c.withAlpha(a), scale);
     };
     const int charge = m_battery.empty() ? -1 : std::atoi(m_battery.c_str());
-    const nxui::Rect bat{x - 36.f, y - 10.f, 34.f, 20.f};
+    const nxui::Rect bat{1181.f, y - 10.f, 34.5f, 20.f};
     r.drawRoundedRectOutline(bat, kWhite.withAlpha(a), 6.f, 2.2f);
     r.drawRoundedRect({bat.x + bat.width + 1.5f, y - 3.f, 2.5f, 6.f}, kWhite.withAlpha(a), 1.f);
     if (charge >= 0)
@@ -13282,12 +13308,25 @@ void CardsActivity::drawTopBar2os(nxui::Renderer& r, float a) {
                           (charge <= 15 ? kRed : kWhite).withAlpha(a), 2.5f);
     if (m_charging)
         switchu::battery_drawing::drawLightningBolt(r, {bat.x + 7.f, bat.y - 1.f, 20.f, 21.f}, kWhite.withAlpha(a), nxui::Color(0.f, 0.f, 0.f, 0.3f * a), 0.f);
-    x = bat.x - 10.f;
-    text(m_battery, m_fLabel, 0.95f, kWhite);
-    x -= 30.f;
-    icon(r, "wifi", x, y, 27.f, kWhite.withAlpha(a));
-    x -= 32.f;
-    text(m_clock, m_fLabel, 1.15f, kWhite);
+    x = bat.x - 7.f;
+    if (charge >= 0) {
+        text("%", small, 1.f, kWhite, drop);
+        x -= 1.f;
+        text(std::to_string(charge), big, 1.f, kWhite);
+    }
+    x -= 22.f;
+    icon(r, "wifi", x - 13.75f, y, 27.5f, kWhite.withAlpha(a));
+    x -= 27.5f + 26.f;
+    std::string time = m_clock, half;
+    if (time.size() > 3 && (!time.compare(time.size() - 3, 3, " AM") || !time.compare(time.size() - 3, 3, " PM"))) {
+        half = time.substr(time.size() - 2);
+        time.resize(time.size() - 3);
+    }
+    if (!half.empty()) {
+        text(half, small, 1.f, kWhite, drop);
+        x -= 7.f;
+    }
+    text(time, big, 1.f, kWhite);
     if (m_settings.showTemp && m_temp >= 0) {
         x -= 26.f;
         text(std::to_string(m_temp) + "\xC2\xB0", m_fPill, 1.f, kTwoGrey);
@@ -13312,10 +13351,12 @@ void CardsActivity::drawPanel2os(nxui::Renderer& r, float a) {
         nxui::Rect card;
         float t = 0.f;
         if (cardRect(sel(), card, t)) {
-            const std::string name = fit(m_fLabel, g->name, 900.f, 1.1f);
-            const float w = measured(m_fLabel, name).x * 1.1f;
+            nxui::Font& tf = m_twoFontsOk ? m_fTwoTitle : m_fLabel; // (2on1: 150..185 over the icon at 192)
+            const float ts = m_twoFontsOk ? 1.f : 1.1f;
+            const std::string name = fit(tf, g->name, 900.f, ts);
+            const float w = measured(tf, name).x * ts;
             const float x = std::clamp(card.x + card.width * 0.5f - w * 0.5f, 40.f, std::max(40.f, 1240.f - w));
-            textMid(r, m_fLabel, name, x, card.y - 32.f, kTwoTitle.withAlpha(a * easeOut(m_detailIn)), 1.1f);
+            textMid(r, tf, name, x, card.y - 24.f, kTwoTitle.withAlpha(a * easeOut(m_detailIn)), ts);
         }
     }
     const std::vector<int> items = twoOsItems();
@@ -13357,7 +13398,7 @@ void CardsActivity::drawPanel2os(nxui::Renderer& r, float a) {
             label = news ? tr("News") : pc ? pc->name : std::string();
             const auto it = pc ? m_art.find(pc->id) : m_art.end();
             if (it != m_art.end() && it->second.icon && it->second.icon->valid()) {
-                r.drawTextureRounded(it->second.icon.get(), {cx - 21.f * s, cy - 21.f * s, 42.f * s, 42.f * s}, 10.f * s, kWhite.withAlpha(a));
+                r.drawTextureRounded(it->second.icon.get(), {cx - 30.f * s, cy - 30.f * s, 60.f * s, 60.f * s}, 14.f * s, kWhite.withAlpha(a));
                 drawn = true;
             } else {
                 if (pc) wantPanelIcon(*pc);
@@ -13392,7 +13433,7 @@ void CardsActivity::drawPanel2os(nxui::Renderer& r, float a) {
                                }});
     }
     // The console at the left, as the Switch 2 has it (its controllers); the hints at the right.
-    const float hy = 682.f + 10.f * (1.f - a);
+    const float hy = 684.f + 10.f * (1.f - a);
     const nxui::Color hint = kTwoText.withAlpha(a), ink = kTwoBack.withAlpha(a);
     r.drawRoundedRect({52.f, hy - 15.f, 14.f, 30.f}, hint, 6.5f);
     r.drawRoundedRect({108.f, hy - 15.f, 14.f, 30.f}, hint, 6.5f);
@@ -13422,17 +13463,24 @@ void CardsActivity::drawPanel2os(nxui::Renderer& r, float a) {
         hints.push_back({"B", tr("Back"), [this]() { m_zone = Zone::Cards; }});
     }
     // 2on1's measures: a 24 px key, 15 px to its word, 44 px to the next hint, the words in the lighter weight
-    if (!m_twoHintTried) {
-        m_twoHintTried = true;
-        m_twoHintOk = m_fTwoHint.load(app().gpu(), app().renderer(), std::string(kAssets) + "fonts/Inter-500.ttf", 23);
-    }
-    nxui::Font& hf = m_twoHintOk ? m_fTwoHint : m_fLabel;
+    nxui::Font& hf = m_twoFontsOk ? m_fTwoHint : m_fLabel;
     float x = 1220.f;
     for (auto it = hints.rbegin(); it != hints.rend(); ++it) {
         const float ww = measured(hf, it->word).x;
         x -= ww;
         textMid(r, hf, it->word, x, hy, hint);
-        x -= 15.f + 24.f;
+        x -= 15.f;
+        if (m_twoFontsOk) { // the console's own button marks (its NintendoExt font), as HOME draws them
+            const char* mark = !std::strcmp(it->key, "+") ? "\uE0EF" : !std::strcmp(it->key, "-") ? "\uE0F0"
+                             : !std::strcmp(it->key, "A") ? "\uE0E0" : "\uE0E1";
+            const float mw = measured(hf, mark).x;
+            x -= mw;
+            textMid(r, hf, mark, x, hy, hint);
+            m_steamHits.push_back({{x - 6.f, hy - 22.f, mw + 15.f + ww + 12.f, 44.f}, it->run});
+            x -= 44.f;
+            continue;
+        }
+        x -= 24.f;
         const float kx = x + 12.f;
         r.drawCircle({kx, hy}, 12.f, hint, 32);
         if (!std::strcmp(it->key, "+")) {

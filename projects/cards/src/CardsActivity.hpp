@@ -779,8 +779,11 @@ private:
     float m_m3Time = 0.f, m_m3Dt = 0.f;
     float m_m3Pill = -1.f;   // the rail's page pill: its place among the pages (it slides)
     nxui::Font m_fHead;      // the big title (loaded the first time Material 3 draws)
-    nxui::Font m_fTwoHint;   // 2OS's bottom-right hints (loaded the first time 2OS draws)
-    bool m_twoHintTried = false, m_twoHintOk = false;
+    // 2OS's type: the console's own font (what HOME, so 2on1, draws with), sized to 2on1's measures. Loaded the
+    // first time 2OS draws; Inter if the console's font can't be had.
+    nxui::Font m_fTwoHint, m_fTwoTitle, m_fTwoClock, m_fTwoSmall;
+    bool m_twoFontsTried = false, m_twoFontsOk = false;
+    void loadTwoFonts();
     bool m_headFont = false;
     nxui::Rect m_topHit[kTopCount]{}, m_chipHit[4]{}, m_bottomHit[5]{};
     // The rail (drawRailM3): what's on it, narrow or opened out (the three bars), and the d-pad on it.

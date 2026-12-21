@@ -21,6 +21,8 @@ public:
 
     bool load(GpuDevice& gpu, Renderer& ren,
               const std::string& path, int ptSize);
+    // The same from a font already in memory that outlives this (the console's own, from pl).
+    bool loadMemory(GpuDevice& gpu, Renderer& ren, const void* data, std::size_t size, int ptSize);
 
     // Render a string to a texture (cached) and draw it. False when it
     // couldn't be drawn this frame (no room for its texture yet).

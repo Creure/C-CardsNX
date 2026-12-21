@@ -146,6 +146,32 @@ SDL_Surface* Font::renderRuns(const std::vector<std::pair<TTF_Font*, std::string
     return out;
 }
 
+bool Font::loadMemory(GpuDevice& gpu, Renderer& ren, const void* mem, std::size_t size, int ptSize) {
+    if (!mem || !size) return false;
+    SDL_RWops* rw = SDL_RWFromConstMem(mem, static_cast<int>(size));
+    const int pxSize = std::max(1, static_cast<int>(std::lround(ptSize * gpu.scale())));
+    TTF_Font* newFont = rw ? TTF_OpenFontRW(rw, 1, pxSize) : nullptr;
+    if (!newFont) {
+        if (rw) SDL_RWclose(rw);
+        return false;
+    }
+    TTF_SetFontHinting(newFont, TTF_HINTING_NONE); // (as load() says)
+    if (m_font) TTF_CloseFont(m_font);
+    for (TTF_Font* f : m_fallbacks)
+        if (f) TTF_CloseFont(f);
+    m_fallbacks.clear();
+    m_font = newFont;
+    m_fontData.clear(); // (the face reads the caller's memory)
+    m_gpu = &gpu;
+    m_ren = &ren;
+    m_ptSize = ptSize;
+    m_pxSize = pxSize;
+    m_pixelScale = static_cast<float>(pxSize) / static_cast<float>(std::max(1, ptSize));
+    ++m_revision;
+    clearCache();
+    return true;
+}
+
 bool Font::load(GpuDevice& gpu, Renderer& ren,
                 const std::string& path, int ptSize)
 {
