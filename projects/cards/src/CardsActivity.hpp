@@ -779,6 +779,8 @@ private:
     float m_m3Time = 0.f, m_m3Dt = 0.f;
     float m_m3Pill = -1.f;   // the rail's page pill: its place among the pages (it slides)
     nxui::Font m_fHead;      // the big title (loaded the first time Material 3 draws)
+    nxui::Font m_fTwoHint;   // 2OS's bottom-right hints (loaded the first time 2OS draws)
+    bool m_twoHintTried = false, m_twoHintOk = false;
     bool m_headFont = false;
     nxui::Rect m_topHit[kTopCount]{}, m_chipHit[4]{}, m_bottomHit[5]{};
     // The rail (drawRailM3): what's on it, narrow or opened out (the three bars), and the d-pad on it.

@@ -13421,24 +13421,32 @@ void CardsActivity::drawPanel2os(nxui::Renderer& r, float a) {
                          }});
         hints.push_back({"B", tr("Back"), [this]() { m_zone = Zone::Cards; }});
     }
+    // 2on1's measures: a 24 px key, 15 px to its word, 44 px to the next hint, the words in the lighter weight
+    if (!m_twoHintTried) {
+        m_twoHintTried = true;
+        m_twoHintOk = m_fTwoHint.load(app().gpu(), app().renderer(), std::string(kAssets) + "fonts/Inter-500.ttf", 23);
+    }
+    nxui::Font& hf = m_twoHintOk ? m_fTwoHint : m_fLabel;
     float x = 1220.f;
     for (auto it = hints.rbegin(); it != hints.rend(); ++it) {
-        const float ww = measured(m_fLabel, it->word).x;
+        const float ww = measured(hf, it->word).x;
         x -= ww;
-        textMid(r, m_fLabel, it->word, x, hy, hint);
-        x -= 10.f + 26.f;
-        const float kx = x + 13.f;
-        r.drawCircle({kx, hy}, 13.f, hint, 32);
+        textMid(r, hf, it->word, x, hy, hint);
+        x -= 15.f + 24.f;
+        const float kx = x + 12.f;
+        r.drawCircle({kx, hy}, 12.f, hint, 32);
         if (!std::strcmp(it->key, "+")) {
-            r.drawRect({kx - 6.f, hy - 1.25f, 12.f, 2.5f}, ink);
-            r.drawRect({kx - 1.25f, hy - 6.f, 2.5f, 12.f}, ink);
+            r.drawRect({kx - 7.f, hy - 1.6f, 14.f, 3.2f}, ink);
+            r.drawRect({kx - 1.6f, hy - 7.f, 3.2f, 14.f}, ink);
         } else if (!std::strcmp(it->key, "-")) {
-            r.drawRect({kx - 6.f, hy - 1.25f, 12.f, 2.5f}, ink);
+            r.drawRect({kx - 7.f, hy - 1.6f, 14.f, 3.2f}, ink);
         } else {
-            textMid(r, m_fBadge, it->key, kx - measured(m_fBadge, it->key).x * 0.4f, hy, ink, 0.8f);
+            const float sc = 1.1f; // a big bold letter filling the key, as 2on1 has it
+            const auto m = measured(m_fBadge, it->key);
+            textMid(r, m_fBadge, it->key, kx - m.x * sc * 0.5f, hy, ink, sc);
         }
-        m_steamHits.push_back({{x - 6.f, hy - 22.f, 26.f + 10.f + ww + 12.f, 44.f}, it->run});
-        x -= 30.f;
+        m_steamHits.push_back({{x - 6.f, hy - 22.f, 24.f + 15.f + ww + 12.f, 44.f}, it->run});
+        x -= 44.f;
     }
 }
 
