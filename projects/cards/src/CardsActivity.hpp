@@ -816,6 +816,13 @@ private:
         std::string word;
         std::function<void()> run;
     };
+    void drawHintRow2os(nxui::Renderer& r, float right, float hy, const std::vector<TwoHint>& hints, float a,
+                        std::vector<std::pair<nxui::Rect, std::function<void()>>>* hits);
+    void drawOptions2os(nxui::Renderer& r); // + on a game in 2OS: a page like Settings', the game at its top
+    void drawPopup2os(nxui::Renderer& r);   // 2OS's popups: the Switch 2's dialogs
+    float twoOptY(size_t index) const { return 152.f + 70.f * static_cast<float>(index); }
+    float m_twoOptScroll = 0.f;
+    std::vector<std::pair<nxui::Rect, std::function<void()>>> m_optHits; // its hints (touch)
     void drawFooter2os(nxui::Renderer& r, float a, const std::vector<TwoHint>& hints,
                        std::vector<std::pair<nxui::Rect, std::function<void()>>>& hits);
     std::vector<std::pair<nxui::Rect, std::function<void()>>> m_sheetHits; // 2OS Settings' hints (touch)
