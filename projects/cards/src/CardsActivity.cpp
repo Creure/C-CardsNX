@@ -120,6 +120,7 @@ nxui::Color kTwoLine(0.424f, 0.424f, 0.424f, 1.f);    // the pages' lines
 nxui::Color kTwoSelect(0.235f, 0.235f, 0.235f, 1.f);  // under what's chosen on a page
 nxui::Color kTwoAccent(0.125f, 0.800f, 1.f, 1.f);     // what's chosen on a page, values
 nxui::Color kTwoDialog(0.180f, 0.180f, 0.180f, 1.f);  // a popup
+nxui::Color kTwoCard(0.267f, 0.267f, 0.267f, 1.f);    // a button on a popup
 void twoTheme(bool white) {
     auto c = [](int r, int g, int b) { return nxui::Color(r / 255.f, g / 255.f, b / 255.f, 1.f); };
     kTwoBack = white ? c(235, 235, 235) : c(28, 28, 28);
@@ -134,6 +135,7 @@ void twoTheme(bool white) {
     kTwoSelect = white ? c(250, 250, 250) : c(60, 60, 60);
     kTwoAccent = white ? c(2, 102, 216) : c(32, 204, 255);
     kTwoDialog = white ? c(239, 239, 239) : c(46, 46, 46);
+    kTwoCard = white ? c(254, 254, 254) : c(68, 68, 68);
 }
 const nxui::Color kTwoNews(0.247f, 0.635f, 0.290f, 1.f);    // the coloured icons: green, red, blue, teal
 const nxui::Color kTwoShop(0.839f, 0.341f, 0.286f, 1.f);
@@ -5131,7 +5133,6 @@ void CardsActivity::openOptions() {
     m_optItems = std::move(items);
     m_optGame = g;
     m_optSel = 0;
-    m_twoOptScroll = 0.f;
     m_optOpen = true;
     m_optIn = m_settings.motion ? 0.f : 1.f;
     m_audio.play("show_modal");
@@ -6491,11 +6492,8 @@ void CardsActivity::updateOptions() {
     const int n = static_cast<int>(m_optItems.size());
     const bool up = in.isDown(B::DUp) || in.isDown(B::LStickU), down = in.isDown(B::DDown) || in.isDown(B::LStickD);
     const bool left = in.isDown(B::DLeft) || in.isDown(B::LStickL), right = in.isDown(B::DRight) || in.isDown(B::LStickR);
-    int s = m_optSel; // Play on top, then the grid two to a row (2OS: a list)
-    if (twoOs()) {
-        if (up && s > 0) s -= 1;
-        if (down && s + 1 < n) s += 1;
-    } else if (s == 0) {
+    int s = m_optSel; // Play on top, then the grid two to a row
+    if (s == 0) {
         if (down && n > 1) s = 1;
     } else {
         const int k = s - 1;
@@ -6526,27 +6524,6 @@ bool CardsActivity::optionsTouch() {
     auto& in = app().input();
     if (!in.touchUp()) return in.isTouching();
     const float x = in.touchX(), y = in.touchY();
-    if (twoOs()) { // its list at the left, its hints along the bottom
-        if (y >= 640.f) {
-            for (const auto& hit : m_optHits)
-                if (hit.first.contains(x, y)) {
-                    auto run = hit.second;
-                    run();
-                    break;
-                }
-            return true;
-        }
-        if (x < 426.f && y >= 92.f)
-            for (size_t i = 0; i < m_optItems.size(); ++i)
-                if (std::abs(y - (twoOptY(i) - m_twoOptScroll)) <= 35.f) {
-                    m_optSel = static_cast<int>(i);
-                    auto run = m_optItems[i].run;
-                    m_optOpen = false;
-                    if (run) run();
-                    return true;
-                }
-        return true;
-    }
     for (size_t i = 0; i < m_optItems.size(); ++i)
         if (optionRow(m_optItems.size(), i, 0.f).contains(x, y)) {
             m_optSel = static_cast<int>(i);
@@ -13581,9 +13558,10 @@ void CardsActivity::drawHintRow2os(nxui::Renderer& r, float right, float hy, con
 // 2OS's Settings, as the Switch 2's own pages: a header line, the sections listed at the left (the chosen one
 // on a card with the turning ring and a bar), a line down, the rows at the right with lines between, the bottom
 // line, the console and the hints. Dark or white (Customisation > 2OS look); measured from 2on1's user page.
-// + on a game in 2OS: the Switch 2's page for it. The game at the top left (its icon, name and a line about it),
-// what you can do listed at the left (the chosen one on a card with the turning ring), its big picture and its
-// facts at the right, the bottom line and hints. Up / down through the list (updateOptions).
+// + on a game in 2OS: CardsNX's own + card as a Switch 2 dialog. HOME dimmed behind a rounded panel in the
+// dialogs' grey (or white); the game's icon at the left with its facts under it, its name and a line about it,
+// Play in the page's blue, the rest on cards, the chosen one with the turning ring. The places are drawOptions'
+// (optionRow), so moving and tapping work as they do there.
 void CardsActivity::drawOptions2os(nxui::Renderer& r) {
     const float a = easeOut(m_optIn);
     loadTwoFonts();
@@ -13591,80 +13569,66 @@ void CardsActivity::drawOptions2os(nxui::Renderer& r) {
     nxui::Font& head = m_twoFontsOk ? m_fTwoTitle : m_fLabel;
     nxui::Font& small = m_twoFontsOk ? m_fTwoSmall : m_fBody;
     const float turn = twoOsTurn();
+    r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.5f * a));
+    const nxui::Rect card = scaled(kOptCard, 0.96f + 0.04f * easeOut(m_optIn));
+    r.drawRoundedRect(card, kTwoDialog.withAlpha(a), 24.f);
+    const float dy = card.y - kOptCard.y;
     const Game& g = m_optGame;
-    r.drawRect({0.f, 0.f, 1280.f, 720.f}, kTwoBack.withAlpha(a));
+
+    // The game's icon (as on its tile), its facts under it.
     auto it = m_art.find(g.id);
     const nxui::Texture* ic = it != m_art.end() && it->second.icon && it->second.icon->valid() ? it->second.icon.get()
                             : it != m_art.end() && it->second.card && it->second.card->valid() ? it->second.card.get() : nullptr;
-    // The header: the game.
-    if (ic) drawCover(r, ic, {62.f, 22.f, 58.f, 58.f}, 10.f, kWhite.withAlpha(a));
-    else r.drawRoundedRect({62.f, 22.f, 58.f, 58.f}, kTwoPill.withAlpha(a), 10.f);
-    std::string about;
-    if (!g.action.empty()) about = g.author;
-    else if (g.homebrew && !g.path.empty()) about = g.author.empty() ? tr("Homebrew") : trf("Homebrew by {author}", {g.author});
-    else about = trf("{time} played", {playTime(g.playSeconds)});
-    textMid(r, head, fit(head, g.name, 1000.f), 136.f, about.empty() ? 51.f : 40.f, kTwoInk.withAlpha(a));
-    if (!about.empty()) textMid(r, small, fit(small, about, 1000.f), 136.f, 67.f, kTwoSub.withAlpha(a));
-    r.drawRect({30.f, 87.f, 1220.f, 1.f}, kTwoLine.withAlpha(a));
-    r.drawRect({30.f, 647.f, 1220.f, 1.f}, kTwoLine.withAlpha(a));
-    r.drawRect({426.f, 95.f, 1.f, 545.f}, kTwoLine.withAlpha(a));
-
-    // What you can do, 70 apart, the chosen one kept in view.
-    const size_t n = m_optItems.size();
-    const float last = n ? twoOptY(n - 1) : 0.f;
-    const float want = std::clamp(twoOptY((size_t)std::max(0, m_optSel)) - 330.f, 0.f, std::max(0.f, last - 600.f));
-    m_twoOptScroll += (want - m_twoOptScroll) * (m_settings.motion ? 0.25f : 1.f);
-    r.pushClipRect({30.f, 92.f, 394.f, 552.f});
-    for (size_t i = 0; i < n; ++i) {
-        const MenuItem& item = m_optItems[i];
-        const float cy = twoOptY(i) - m_twoOptScroll;
-        if (cy < 40.f || cy > 700.f) continue;
-        const nxui::Rect row{77.f, cy - 31.f, 306.f, 62.f};
-        const bool on = static_cast<int>(i) == m_optSel;
-        if (on) {
-            r.drawRoundedRect(row, kTwoSelect.withAlpha(a), 12.f);
-            rainbowRing(r, {row.x - 4.f, row.y - 4.f, row.width + 8.f, row.height + 8.f}, 15.f, 3.5f, a, turn);
-            r.drawRoundedRect({88.f, cy - 18.f, 3.5f, 36.f}, kTwoAccent.withAlpha(a), 1.5f);
-        }
-        const nxui::Color ink = item.danger ? nxui::Color(0.86f, 0.2f, 0.18f, a) : (on ? kTwoAccent : kTwoInk).withAlpha(a);
-        const std::string v = item.value ? item.value() : std::string();
-        textMid(r, big, fit(big, item.label, 270.f), 100.f, v.empty() ? cy : cy - 11.f, ink);
-        if (!v.empty()) textMid(r, small, fit(small, v, 270.f), 100.f, cy + 15.f, kTwoSub.withAlpha(a));
-    }
-    r.popClipRect();
-
-    // The game at the right: its picture as on its icon, its facts.
-    const nxui::Rect pic{475.f, 130.f, 256.f, 256.f};
+    const nxui::Rect pic{kOptCard.x + 32.f, kOptCard.y + 50.f + dy, 260.f, 260.f};
     if (ic) drawCover(r, ic, pic, 12.f, kWhite.withAlpha(a));
-    else r.drawRoundedRect(pic, kTwoPill.withAlpha(a), 12.f);
-    float fy = 150.f;
+    else r.drawRoundedRect(pic, kTwoCard.withAlpha(a), 12.f);
+    float fy = pic.y + pic.height + 30.f;
     auto fact = [&](const std::string& label, const std::string& value) {
-        if (value.empty()) return;
-        textMid(r, small, label, 765.f, fy, kTwoSub.withAlpha(a));
-        textMid(r, big, fit(big, value, 450.f), 765.f, fy + 28.f, kTwoInk.withAlpha(a));
-        fy += 72.f;
+        if (value.empty() || fy > kOptCard.y + kOptCard.height - 40.f + dy) return;
+        textMid(r, small, label, pic.x + 4.f, fy, kTwoSub.withAlpha(a));
+        textMid(r, small, fit(small, value, 150.f), pic.x + pic.width - measured(small, fit(small, value, 150.f)).x, fy, kTwoInk.withAlpha(a));
+        fy += 34.f;
     };
     if (g.action.empty() && !(g.homebrew && !g.path.empty())) {
         fact(tr("Play time"), playTime(g.playSeconds));
         fact(tr("Last played"), lastPlayed(g.lastPlayed));
-    } else if (!g.author.empty()) {
-        fact(tr("By"), g.author);
     }
     if (!g.version.empty()) fact(tr("Version"), versionName(g.version).empty() ? g.version : versionName(g.version));
 
-    m_optHits.clear();
-    std::vector<TwoHint> hints{{"B", tr("Back"), [this]() {
-                                    m_optOpen = false;
-                                    m_audio.play("hide_modal");
-                                }},
-                               {"A", tr("OK"), [this]() {
-                                    if (m_optSel < 0 || m_optSel >= static_cast<int>(m_optItems.size())) return;
-                                    auto run = m_optItems[(size_t)m_optSel].run;
-                                    m_optOpen = false;
-                                    m_audio.play("activation");
-                                    if (run) run();
-                                }}};
-    drawFooter2os(r, a, hints, m_optHits);
+    // Its name and a line about it.
+    const float tx = pic.x + pic.width + 36.f, maxW = kOptCard.x + kOptCard.width - 36.f - tx;
+    textMid(r, head, fit(head, g.name, maxW), tx, kOptCard.y + 64.f + dy, kTwoInk.withAlpha(a));
+    std::string about;
+    if (!g.action.empty()) about = g.author;
+    else if (g.homebrew && !g.path.empty()) about = g.author.empty() ? tr("Homebrew") : trf("Homebrew by {author}", {g.author});
+    else about = trf("{time} played", {playTime(g.playSeconds)});
+    textMid(r, small, fit(small, about, maxW), tx, kOptCard.y + 98.f + dy, kTwoSub.withAlpha(a));
+
+    // The buttons.
+    for (size_t i = 0; i < m_optItems.size(); ++i) {
+        const MenuItem& item = m_optItems[i];
+        const float ta = a * easeOut((m_optIn - 0.04f * static_cast<float>(i)) / 0.7f);
+        nxui::Rect row = optionRow(m_optItems.size(), i, dy);
+        row.x += 16.f * (1.f - ta);
+        const bool chosen = static_cast<int>(i) == m_optSel, primary = i == 0;
+        const float cy = row.y + row.height * 0.5f;
+        if (chosen) rainbowRing(r, {row.x - 5.f, row.y - 5.f, row.width + 10.f, row.height + 10.f}, 16.f, 3.5f, ta, turn);
+        if (!item.glyph) { // Cancel: just the word
+            textMid(r, big, item.label, row.x + (row.width - measured(big, item.label).x) * 0.5f, cy, (chosen ? kTwoInk : kTwoSub).withAlpha(ta));
+            continue;
+        }
+        r.drawRoundedRect(row, (primary ? kTwoAccent : chosen ? kTwoSelect : kTwoCard).withAlpha(ta), 12.f);
+        const nxui::Color ink = primary ? kWhite.withAlpha(ta) : item.danger ? nxui::Color(0.86f, 0.2f, 0.18f, ta) : kTwoInk.withAlpha(ta);
+        const float d = row.height - 16.f;
+        icon(r, item.glyph, row.x + 14.f + d * 0.5f, cy, d * 0.7f, ink);
+        const float room = row.width - 40.f - d - (item.value ? row.width * 0.3f : 0.f);
+        textMid(r, big, fit(big, item.label, room), row.x + 26.f + d, cy, ink);
+        if (item.value) {
+            const std::string v = fit(small, item.value(), row.width * 0.45f);
+            textMid(r, small, v, row.x + row.width - 16.f - measured(small, v).x, cy, (primary ? kWhite : kTwoSub).withAlpha(0.8f * ta));
+        }
+    }
+    drawHintRow2os(r, card.x + card.width - 28.f, card.y + card.height - 28.f, {{"B", tr("Back"), {}}, {"A", tr("OK"), {}}}, a, nullptr);
 }
 
 // 2OS's popups: the Switch 2's dialog (its own grey or white, the title over a line, the rows in the page's
