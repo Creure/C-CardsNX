@@ -807,6 +807,9 @@ private:
     void drawSheet(nxui::Renderer& r);
     void drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect& row, bool chosen, float a, bool wide);
     void drawSheet2os(nxui::Renderer& r); // 2OS's Settings: the Switch 2's own pages (a list at the left, rows at the right)
+    float twoSecY(size_t index) const;     // 2OS Settings: where a section sits in the list (its middle, unscrolled)
+    float m_twoSecScroll = 0.f;
+    bool m_twoFcAsked = false;
     bool m_rowsTwo = false;               // drawRow in 2OS's colours and type (Settings only: the popups stay dark)
     struct TwoHint {
         const char* key;

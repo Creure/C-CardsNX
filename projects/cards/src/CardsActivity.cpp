@@ -10017,6 +10017,9 @@ void CardsActivity::openSettings(int section) {
     readStorage();
     readFactsLater(); // (the rows show what was read last until it's in)
     buildSettings();
+    if (twoOs() && m_profileName.empty()) // (2OS: you at its top)
+        for (const User& u : listUsers())
+            if (u.uid.uid[0] == m_user.uid[0] && u.uid.uid[1] == m_user.uid[1]) m_profileName = u.name;
     m_sheetOpen = true;
     m_sheetSec = std::clamp(section, 0, static_cast<int>(m_sheet.size()) - 1);
     m_sheetRow = 0;
@@ -11025,8 +11028,13 @@ bool CardsActivity::handleTouch() {
             return true;
         }
         if (x < kRowsX - 10.f) { // a section
-            const int s = static_cast<int>((y - kSheetTop) / secH(m_sheet.size()));
-            if (y >= kSheetTop && s >= 0 && s < static_cast<int>(m_sheet.size()) && s != m_sheetSec) {
+            int s = static_cast<int>((y - kSheetTop) / secH(m_sheet.size()));
+            if (twoOs()) { // (2OS: its list's own places)
+                s = -1;
+                for (size_t k = 0; k < m_sheet.size(); ++k)
+                    if (std::abs(y - (twoSecY(k) - m_twoSecScroll)) <= 35.f) s = static_cast<int>(k);
+            }
+            if (y >= (twoOs() ? 92.f : kSheetTop) && s >= 0 && s < static_cast<int>(m_sheet.size()) && s != m_sheetSec) {
                 m_sheetSec = s;
                 m_sheetRow = 0;
                 m_sheetScroll = 0.f;
@@ -13538,6 +13546,16 @@ void CardsActivity::drawFooter2os(nxui::Renderer& r, float a, const std::vector<
 // 2OS's Settings, as the Switch 2's own pages: a header line, the sections listed at the left (the chosen one
 // on a card with the turning ring and a bar), a line down, the rows at the right with lines between, the bottom
 // line, the console and the hints. Dark or white (Customisation > 2OS look); measured from 2on1's user page.
+// Settings' groups in 2OS's list (a line and a gap after each of these).
+float CardsActivity::twoSecY(size_t index) const {
+    float y = 152.f;
+    for (size_t k = 0; k < index && k < m_sheet.size(); ++k) {
+        const std::string& n = m_sheet[k].name;
+        y += 70.f + (n == "Customisation" || n == "Notifications" || n == "Bluetooth" || n == "Pictures" ? 32.f : 0.f);
+    }
+    return y;
+}
+
 void CardsActivity::drawSheet2os(nxui::Renderer& r) {
     const float a = easeOut(m_sheetIn);
     loadTwoFonts();
@@ -13546,26 +13564,45 @@ void CardsActivity::drawSheet2os(nxui::Renderer& r) {
     nxui::Font& small = m_twoFontsOk ? m_fTwoSmall : m_fBody;
     const float turn = twoOsTurn();
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, kTwoBack.withAlpha(a));
-    // The header: Settings' icon and name, a line under them.
-    icon(r, "two_gear", 91.f, 51.f, 64.f, kTwoInk.withAlpha(a));
-    textMid(r, head, "Settings", 132.f, 51.f, kTwoInk.withAlpha(a));
+    // The header: you (your picture in a circle, your name, your friend code under it), a line under them.
+    if (m_avatar && m_avatar->valid()) r.drawTextureRounded(m_avatar.get(), {62.f, 22.f, 58.f, 58.f}, 29.f, kWhite.withAlpha(a));
+    else r.drawCircle({91.f, 51.f}, 29.f, kTwoInk.withAlpha(0.2f * a), 40);
+#ifdef SWITCHU_MENU
+    if (!m_twoFcAsked) { // (read once; it's in the profile's popup too)
+        m_twoFcAsked = true;
+        if (m_friendCode.empty() && !m_friendCodeJob.valid()) (void)friendCodeRow();
+    }
+    const std::string code = m_friendCodeJob.valid() ? std::string() : m_friendCode;
+#else
+    const std::string code;
+#endif
+    const std::string me = m_profileName.empty() ? tr("You") : m_profileName;
+    textMid(r, head, fit(head, me, 600.f), 136.f, code.empty() ? 51.f : 40.f, kTwoInk.withAlpha(a));
+    if (!code.empty()) textMid(r, small, tr("Friend code") + ": " + code, 136.f, 67.f, kTwoSub.withAlpha(a));
     r.drawRect({30.f, 87.f, 1220.f, 1.f}, kTwoLine.withAlpha(a));
     r.drawRect({30.f, 647.f, 1220.f, 1.f}, kTwoLine.withAlpha(a));
     r.drawRect({426.f, 95.f, 1.f, 545.f}, kTwoLine.withAlpha(a));
 
-    // The sections (where a tap finds them: kSheetTop, secH).
-    const float h = secH(m_sheet.size());
+    // The sections: 70 apart, a line and a gap between their groups (as 2on1's page has them), the chosen one
+    // kept in view (where a tap finds them: twoSecY).
+    const float last = m_sheet.empty() ? 0.f : twoSecY(m_sheet.size() - 1);
+    const float wantList = std::clamp(twoSecY((size_t)m_sheetSec) - 330.f, 0.f, std::max(0.f, last - 600.f));
+    m_twoSecScroll += (wantList - m_twoSecScroll) * (m_settings.motion ? 0.25f : 1.f);
+    r.pushClipRect({30.f, 92.f, 394.f, 552.f});
     for (size_t i = 0; i < m_sheet.size(); ++i) {
-        const nxui::Rect row{77.f, kSheetTop + h * static_cast<float>(i), 306.f, h - 4.f};
+        const float cy = twoSecY(i) - m_twoSecScroll;
+        if (cy < 40.f || cy > 700.f) continue;
+        const nxui::Rect row{77.f, cy - 31.f, 306.f, 62.f};
         const bool on = static_cast<int>(i) == m_sheetSec;
-        const float cy = row.y + row.height * 0.5f;
         if (on && !m_sheetOnRows) {
             r.drawRoundedRect(row, kTwoSelect.withAlpha(a), 12.f);
             rainbowRing(r, {row.x - 4.f, row.y - 4.f, row.width + 8.f, row.height + 8.f}, 15.f, 3.5f, a, turn);
         }
-        if (on) r.drawRoundedRect({88.f, cy - row.height * 0.5f + 8.f, 3.5f, row.height - 16.f}, kTwoAccent.withAlpha(a), 1.5f);
+        if (on) r.drawRoundedRect({88.f, cy - 18.f, 3.5f, 36.f}, kTwoAccent.withAlpha(a), 1.5f);
         textMid(r, big, fit(big, m_sheet[i].name, 270.f), 100.f, cy, (on ? kTwoAccent : kTwoInk).withAlpha(a));
+        if (i + 1 < m_sheet.size() && twoSecY(i + 1) - twoSecY(i) > 71.f) r.drawRect({80.f, cy + 51.f, 300.f, 1.f}, kTwoLine.withAlpha(a));
     }
+    r.popClipRect();
 
     // The rows (kept in view as Settings' own sheet does; the same places a tap finds).
     auto& rows = m_sheet[(size_t)m_sheetSec].rows;
