@@ -13618,14 +13618,15 @@ void CardsActivity::drawOptions2os(nxui::Renderer& r) {
             continue;
         }
         r.drawRoundedRect(row, (primary ? kTwoAccent : chosen ? kTwoSelect : kTwoCard).withAlpha(ta), 12.f);
-        const nxui::Color ink = primary ? kWhite.withAlpha(ta) : item.danger ? nxui::Color(0.86f, 0.2f, 0.18f, ta) : kTwoInk.withAlpha(ta);
+        const nxui::Color onBlue = m_settings.twoLight ? kWhite : kTwoBack; // Play's words: dark on the dark look's light blue
+        const nxui::Color ink = primary ? onBlue.withAlpha(ta) : item.danger ? nxui::Color(0.86f, 0.2f, 0.18f, ta) : kTwoInk.withAlpha(ta);
         const float d = row.height - 16.f;
         icon(r, item.glyph, row.x + 14.f + d * 0.5f, cy, d * 0.7f, ink);
         const float room = row.width - 40.f - d - (item.value ? row.width * 0.3f : 0.f);
         textMid(r, big, fit(big, item.label, room), row.x + 26.f + d, cy, ink);
         if (item.value) {
             const std::string v = fit(small, item.value(), row.width * 0.45f);
-            textMid(r, small, v, row.x + row.width - 16.f - measured(small, v).x, cy, (primary ? kWhite : kTwoSub).withAlpha(0.8f * ta));
+            textMid(r, small, v, row.x + row.width - 16.f - measured(small, v).x, cy, (primary ? onBlue : kTwoSub).withAlpha(0.8f * ta));
         }
     }
     drawHintRow2os(r, card.x + card.width - 28.f, card.y + card.height - 28.f, {{"B", tr("Back"), {}}, {"A", tr("OK"), {}}}, a, nullptr);
