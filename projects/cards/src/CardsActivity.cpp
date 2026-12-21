@@ -881,7 +881,7 @@ bool CardsActivity::onCreate() {
                                  "power", "music", "news", "discord", "arrows", "wifi", "airplane",
                                  "sun", "speaker", "prev", "next", "pause", "repeat", "shuffle", "playlist",
                                  "moon", "restart", "hekate", "download", "trash", "pad", "nextendo", "bluetooth", "trophy",
-                                 "menu", "cube", "store", "playc", "folder", "photo", "check", "history", "az", "trend",
+                                 "menu", "cube", "store", "two_news", "two_shop", "two_album", "two_grid", "two_music", "two_sort", "two_gear", "two_power", "playc", "folder", "photo", "check", "history", "az", "trend",
                                  "order", "sdcard", "gamecard", "gamecard-required", "search", "grid"}) {
             std::ifstream in(std::string(kAssets) + "icons/" + name + ".png", std::ios::binary | std::ios::ate);
             if (!in) continue;
@@ -13361,16 +13361,16 @@ void CardsActivity::drawPanel2os(nxui::Renderer& r, float a) {
                 drawn = true;
             } else {
                 if (pc) wantPanelIcon(*pc);
-                icon(r, news ? "news" : "store", cx, cy, 38.f * s, kTwoShop.withAlpha(a));
+                icon(r, news ? "two_news" : "two_shop", cx, cy, 56.f * s, kTwoShop.withAlpha(a));
                 drawn = true;
             }
         }
 #endif
         if (!drawn) {
-            const char* glyph = b == kTopBell ? "bell" : b == kTwoAlbum ? "sys_album" : b == kTwoGrid ? "grid" : b == kTopMusic ? "music"
-                              : b == kTopSort ? "sort" : b == kTopGear ? "gear" : "power";
+            const char* glyph = b == kTopBell ? "two_news" : b == kTwoAlbum ? "two_album" : b == kTwoGrid ? "two_grid" : b == kTopMusic ? "two_music"
+                              : b == kTopSort ? "two_sort" : b == kTopGear ? "two_gear" : "two_power"; // (2OS's own line icons)
             const nxui::Color tint = b == kTopBell ? kTwoNews : b == kTwoAlbum ? kTwoAlbumC : b == kTwoGrid ? kTwoShare : kTwoGrey;
-            icon(r, glyph, cx, cy, 38.f * s, tint.withAlpha(a));
+            icon(r, glyph, cx, cy, 56.f * s, tint.withAlpha(a));
             label = tr(b == kTopBell ? "Notifications" : b == kTwoAlbum ? "Album" : b == kTwoGrid ? "Grid" : b == kTopMusic ? "Music"
                        : b == kTopSort ? "Sort" : b == kTopGear ? "Settings" : "Power");
             if (b == kTopBell && m_unread > 0) badge(cx + 10.f, cy - 24.f, m_unread);
