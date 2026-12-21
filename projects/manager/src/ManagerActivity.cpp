@@ -150,13 +150,14 @@ void useCardsAsHome() {
     out << "cards\n";
 }
 
-// CardsNX's look, in its own settings: "style" 0..4, "layout" 0..1. It reads them when HOME starts.
+// CardsNX's look, in its own settings: "style" 0..5, "layout" 0..1. It reads them when HOME starts.
 constexpr const char* kCardsSettings = "sdmc:/config/CardsNX/settings.json";
-const char* const kStyleNames[] = {"Default", "Material 3", "Soft", "Snow", "SmokeNX"}; // (SmokeNX: the Steam Deck-style look)
-constexpr int kLookStyles = 5;
+const char* const kStyleNames[] = {"Default", "Material 3", "Soft", "Snow", "SmokeNX", "2OS"}; // (SmokeNX: the Steam Deck-style look)
+constexpr int kLookStyles = 6;
 constexpr int kSmokeStyle = 4;  // SmokeNX: its own frontend here (in CardsNX it's style 4)
+constexpr int kTwoStyle = 5;    // 2OS (the Switch 2's look): its own frontend too (style 5)
 constexpr int kStyleTiles = 4;  // the look buttons: CardsNX's styles, then the frontends, then the layouts
-constexpr int kFrontendAt = 4, kLayoutAt = 6;
+constexpr int kFrontendAt = 4, kLayoutAt = 7; // (three frontends)
 
 nlohmann::json cardsSettings() {
     std::ifstream in(kCardsSettings);
@@ -312,12 +313,14 @@ bool ManagerActivity::onCreate() {
     const nlohmann::json cards = cardsSettings();
     m_lookStyle = lookValue(cards, "style", kLookStyles - 1);
     m_lookLayout = lookValue(cards, "layout", 1);
-    m_cardsStyle = m_lookStyle == kSmokeStyle ? 0 : m_lookStyle;
+    m_cardsStyle = m_lookStyle == kSmokeStyle || m_lookStyle == kTwoStyle ? 0 : m_lookStyle;
     // The frontend (CardsNX or SmokeNX), CardsNX's four styles under it, then the two layouts.
     m_lookButtons[kFrontendAt] = createButton({637.f, 184.f, 150.f, 44.f}, "CardsNX",
                                     [this]() { requestLook(m_cardsStyle, m_lookLayout); }, 2);
     m_lookButtons[kFrontendAt + 1] = createButton({797.f, 184.f, 150.f, 44.f}, "SmokeNX",
                                     [this]() { requestLook(kSmokeStyle, m_lookLayout); }, 2);
+    m_lookButtons[kFrontendAt + 2] = createButton({957.f, 184.f, 150.f, 44.f}, "2OS",
+                                    [this]() { requestLook(kTwoStyle, m_lookLayout); }, 2);
     for (int i = 0; i < kStyleTiles; ++i) // (picking one from SmokeNX goes back to CardsNX in it)
         m_lookButtons[i] = createButton({637.f + 138.f * static_cast<float>(i), 240.f, 128.f, 100.f}, std::string(kStyleNames[i]),
                                         [this, i]() { requestLook(i, m_lookLayout); }, 2);
@@ -752,7 +755,7 @@ void ManagerActivity::requestLook(int style, int layout) {
     }
     switchu::FileLog::log("[look] style %d layout %d", style, layout);
     m_lookStyle = style;
-    if (style != kSmokeStyle) m_cardsStyle = style;
+    if (style != kSmokeStyle && style != kTwoStyle) m_cardsStyle = style;
     m_lookLayout = layout;
     m_lookChanged = true;
     m_restartRequired = true;
@@ -962,12 +965,13 @@ void ManagerActivity::drawDecor(nxui::Renderer& r) {
     const std::string when = m_lookChanged ? tr("manager.look_after", "Shows after the restart")
                                            : tr("manager.look_when", "Changes when HOME restarts");
     r.drawText(when, {1187.f - m_smallFont.measure(when).x * 0.86f, 158.f}, &m_smallFont, m_lookChanged ? kBlue : kMuted, 0.86f);
-    for (int j = 0; j < 2; ++j) { // the frontends: pills, the chosen one pressed in
+    for (int j = 0; j < 3; ++j) { // the frontends: pills, the chosen one pressed in
         const nxui::Rect b = m_lookButtons[kFrontendAt + j].button->rect();
-        const bool chosen = (m_lookStyle == kSmokeStyle) == (j == 1);
+        const int front = m_lookStyle == kSmokeStyle ? 1 : m_lookStyle == kTwoStyle ? 2 : 0;
+        const bool chosen = front == j;
         if (chosen) softPressed(r, b, b.height * 0.5f);
         else softRaised(r, b, b.height * 0.5f);
-        const std::string name = j == 0 ? "CardsNX" : "SmokeNX";
+        const std::string name = j == 0 ? "CardsNX" : j == 1 ? "SmokeNX" : "2OS";
         const float nw = m_bodyFont.measure(name).x * 0.86f;
         r.drawText(name, {b.x + (b.width - nw) * 0.5f, b.y + 11.f}, &m_bodyFont, chosen ? kBlue : kMuted, 0.86f);
     }

@@ -70,7 +70,7 @@ struct Settings {
     int accent = 0;           // the focus colour (see kAccents)
     int glass = 1;            // 0 clear, 1 frosted, 2 dark
     int layout = 0;           // 0 the row, 1 Halo: the chosen game in the middle (Settings > Look > Layout)
-    int style = 0;            // 0 the glass look, 1 Material 3, 2 Soft, 3 Snow (Settings > Look > Style)
+    int style = 0;            // 0 the glass look, 1 Material 3, 2 Soft, 3 Snow, 4 SmokeNX, 5 2OS (Settings > Look > Style)
     int gameCardDisplay = 0;
     int gameCardIcons = 0;
     bool showInsertedGameCardIcon() const { return gameCardIcons >= 1; }
@@ -197,7 +197,7 @@ struct Settings {
             boxArt = j.value("boxArt", boxArt);
             accent = j.value("accent", accent);
             glass = j.value("glass", glass);
-            style = std::clamp(j.value("style", style), 0, 4); // (4: SteamOS)
+            style = std::clamp(j.value("style", style), 0, 5); // (4: SteamOS, 5: 2OS)
             layout = std::clamp(j.value("layout", layout), 0, 1);
             gameCardDisplay = std::clamp(j.value("gameCardDisplay", gameCardDisplay), 0, 3);
             gameCardIcons = std::clamp(j.value("gameCardIcons", gameCardIcons), 0, 2);

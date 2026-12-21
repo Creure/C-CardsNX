@@ -689,6 +689,15 @@ private:
     // play time, a row of covers with the chosen one at the left edge, hints along the bottom; the menu (-)
     // is a list down the left holding what the top bar and the panel hold in the other styles.
     bool steam() const { return m_settings.style == 4 && !m_settings.gameStyle; }
+    // Settings > Customisation > Style > 2OS: the Switch 2's HOME. You and the time along the top, square icons in a
+    // row with the chosen one's name over it and a turning ring round it, a pill of round buttons under them, hints.
+    bool twoOs() const { return m_settings.style == 5 && !m_settings.gameStyle; }
+    void drawTopBar2os(nxui::Renderer& r, float a);
+    void drawPanel2os(nxui::Renderer& r, float a);
+    std::vector<int> twoOsItems() const; // the pill's buttons, left to right (top bar buttons, and these:)
+    static constexpr int kTwoApp = 100, kTwoAlbum = 101, kTwoGrid = 102;
+    void activateTwoOs(int index);
+    float twoOsTurn() const; // how far round the ring's colours have turned (0..1)
     void drawTopBarSteam(nxui::Renderer& r, float a);
     void drawPanelSteam(nxui::Renderer& r, float a);
     void drawDotsSteam(nxui::Renderer& r);
@@ -734,7 +743,7 @@ private:
     float m_steamTopX[kTopCount]{}; // SmokeNX: where music, sort, settings and power sit in the top bar
     bool soft() const { return m_settings.style == 2; }
     bool snow() const { return m_settings.style == 3; } // (Snow: Material 3's layout, black and white only)
-    bool halo() const { return m_settings.layout == 1 && !m_settings.gameStyle && m_settings.style != 4; } // Settings > Look > Layout > Halo
+    bool halo() const { return m_settings.layout == 1 && !m_settings.gameStyle && m_settings.style < 4; } // Settings > Look > Layout > Halo
     float haloFade(int index) const; // Halo: the cards further from the middle fade
     // The Album's picture growing out of its square in the grid, and back (drawPicker, drawGalleryZoom).
     float m_galleryOpenAt = -10.f, m_galleryCloseAt = -10.f, m_galleryTexAt = -10.f;
