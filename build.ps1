@@ -309,6 +309,12 @@ try {
             Invoke-Native $xmake $installArgs
             Write-Cache $InstallFingerprintFile $fingerprint
         }
+        $buildHeader = Get-Content (Join-Path $Root 'projects\common\include\switchu\build_number.hpp') -Raw
+        if ($buildHeader -match '#define\s+HOMENX_BUILD\s+"([^"\s]+)"') {
+            $cardsInstall = Join-Path $InstallDir 'switch\CardsNX'
+            New-Item -ItemType Directory -Force -Path $cardsInstall | Out-Null
+            Set-Content -LiteralPath (Join-Path $cardsInstall 'homenx-build.txt') -Value $Matches[1] -Encoding Ascii
+        }
     }
 
     $stopwatch.Stop()

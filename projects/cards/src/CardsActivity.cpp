@@ -281,16 +281,9 @@ std::string playTime(std::uint64_t seconds) {
     return trf("{h}h {m}m", {std::to_string(h), std::to_string(m % 60)});
 }
 
-// The version to show: "v2.1" (the build writes it from VERSION), else the build number.
+// CardsNX public version label. The independent C- build number is shown in Updates.
 std::string shownVersion() {
-    std::string v;
-    if (FILE* f = std::fopen("sdmc:/switch/CardsNX/homenx-version.txt", "r")) {
-        char line[24] = {};
-        if (std::fgets(line, sizeof(line), f)) v = line;
-        std::fclose(f);
-    }
-    while (!v.empty() && (v.back() == '\n' || v.back() == '\r' || v.back() == ' ')) v.pop_back();
-    return v.size() > 1 && v[0] == 'v' ? v : std::string(HOMENX_BUILD);
+    return "v3.0 CQol";
 }
 
 std::string lastPlayed(std::uint64_t at) {
@@ -756,6 +749,27 @@ bool CardsActivity::onCreate() {
     startStep("firmware " + std::to_string(HOSVER_MAJOR(hosversionGet())) + "." + std::to_string(HOSVER_MINOR(hosversionGet()))
               + "." + std::to_string(HOSVER_MICRO(hosversionGet())));
     m_settings.load();
+    // Remove the automatically added Ports shelf from earlier builds, while
+    // keeping the indices of any custom pages that followed it consistent.
+    bool removedPortsPage = false;
+    for (int i = static_cast<int>(m_settings.customPages.size()) - 1; i >= 0; --i) {
+        std::string name = m_settings.customPages[static_cast<size_t>(i)].name;
+        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (name != "ports") continue;
+        const int removedPage = kPageCount + i;
+        m_settings.customPages.erase(m_settings.customPages.begin() + i);
+        auto adjust = [removedPage](std::vector<int>& pages) {
+            pages.erase(std::remove(pages.begin(), pages.end(), removedPage), pages.end());
+            for (int& page : pages) if (page > removedPage) --page;
+        };
+        adjust(m_settings.pageOrder);
+        adjust(m_settings.hiddenPages);
+        removedPortsPage = true;
+    }
+    if (removedPortsPage) {
+        m_settings.normalizePages();
+        m_settings.save();
+    }
     takePhoneSettings(m_settings); // (changed from the companion app while HOME was closed)
     startStep("settings read; language '" + m_settings.language + "'");
     setLanguage(g_safeStart ? std::string("en") : m_settings.language);
@@ -1111,6 +1125,9 @@ void CardsActivity::perfLine(const std::string& line) {
 }
 
 void CardsActivity::onDestroy() {
+    if (m_cloudUsersJob.valid()) m_cloudUsersJob.wait();
+    if (m_koofrListJob.valid()) m_koofrListJob.wait();
+    if (m_koofrJob.valid()) m_koofrJob.wait();
     m_jobsStop = true; // the network jobs stop early: closing must not wait them out
     {
         std::lock_guard<std::mutex> lk(m_mu);
@@ -1231,7 +1248,7 @@ bool CardsActivity::wantsFullRate() const {
 // Deep idle (only drawn on request, the decorations still) is not for what
 // changes by itself without saying so: a countdown, a scan, a transfer.
 bool CardsActivity::supportsDeepIdle() const {
-    if (m_btScanning || m_storageJob.valid() || m_sdTestJob.valid() || m_mtp.on()) return false;
+    if (m_btScanning || m_storageJob.valid() || m_sdTestJob.valid() || m_mtp.on() || m_koofrJob.valid() || m_koofrListJob.valid()) return false;
 #ifdef SWITCHU_MENU
     if (m_update.load() == static_cast<int>(Update::Installing)) return false; // HomeNX's update: its bar
     if (m_pairing) return false;
@@ -4832,12 +4849,438 @@ void CardsActivity::handleHome() {
 // ---------------------------------------------------------------- popups
 
 void CardsActivity::openMenu(std::string title, std::vector<MenuItem> items) {
+    m_cloudScreenOpen = false;
     m_switubeTrackBack = {};
     m_menuTitle = std::move(title);
     m_menu = std::move(items);
     m_menuSel = 0;
     m_menuIn = m_settings.motion ? 0.f : 1.f;
     m_audio.play("show_modal");
+}
+
+void CardsActivity::openSaveDataCloud(const Game& game) {
+    m_cloudGame = game;
+    m_cloudProfileSel = 0;
+    m_cloudProfileTop = 0;
+    m_cloudStatusText = "Backup status is not checked automatically";
+    m_cloudProfiles.clear();
+    m_cloudUserPictures.clear();
+    m_menu.clear();
+    m_notifOpen = false;
+    m_menuIn = m_settings.motion ? 0.f : 1.f;
+    m_cloudScreenOpen = true;
+    m_audio.play("show_modal");
+
+    if (!m_cloudUsersJob.valid()) {
+        m_cloudUsersJob = std::async(std::launch::async, [] {
+            offScreenCore();
+            auto users = listUsers();
+            threadDone();
+            return users;
+        });
+    }
+}
+
+void CardsActivity::finishSaveDataCloudUsers() {
+    if (!m_cloudUsersJob.valid() || m_cloudUsersJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return;
+    std::vector<User> users;
+    try { users = m_cloudUsersJob.get(); } catch (...) { users.clear(); }
+    if (!m_cloudScreenOpen) return;
+    app().gpu().waitIdle();
+    m_cloudUserPictures.clear();
+    m_cloudProfiles.clear();
+    for (const User& user : users) {
+        const nxui::Texture* picture = nullptr;
+        if (!user.picture.empty()) {
+            auto texture = std::make_unique<nxui::Texture>();
+            if (texture->loadFromMemory(app().gpu(), app().renderer(), user.picture.data(), user.picture.size(), 96)) {
+                picture = texture.get();
+                m_cloudUserPictures.push_back(std::move(texture));
+            }
+        }
+        m_cloudProfiles.push_back({user.uid, user.name, picture});
+    }
+    app().requestRedraw();
+}
+
+void CardsActivity::updateSaveDataCloud() {
+    auto& in = app().input();
+    using B = nxui::Button;
+    if (in.isDown(B::B) || in.isDown(B::Plus)) {
+        if (m_cloudView == CloudView::Running) {
+            if (m_koofrCanCancel.load(std::memory_order_relaxed)) m_koofrCancelRequested.store(true, std::memory_order_relaxed);
+            else say("Finishing the save operation safely; please wait.");
+            return;
+        }
+        if (m_cloudView == CloudView::LoadingBackups) {
+            m_koofrCancelRequested.store(true, std::memory_order_relaxed);
+            return;
+        }
+        if (m_cloudView == CloudView::Backups || m_cloudView == CloudView::ConfirmRestore) { m_cloudView = CloudView::Actions; return; }
+        if (m_cloudView == CloudView::Actions || m_cloudView == CloudView::Result) { m_cloudView = CloudView::Profiles; return; }
+        m_cloudScreenOpen = false;
+        m_audio.play("hide_modal");
+        return;
+    }
+    if (in.isDown(B::X) && (m_cloudView == CloudView::Actions || m_cloudView == CloudView::Result)) {
+        m_cloudFullText = !m_cloudFullText;
+        app().requestRedraw();
+        return;
+    }
+    if (m_cloudView == CloudView::Actions) {
+        if (in.isDown(B::DDown)) m_cloudActionSel = std::min(2, m_cloudActionSel + 1);
+        if (in.isDown(B::DUp)) m_cloudActionSel = std::max(0, m_cloudActionSel - 1);
+        if (in.isDown(B::A) && m_cloudProfileSel >= 0 && m_cloudProfileSel < static_cast<int>(m_cloudProfiles.size())) {
+            const auto profile = m_cloudProfiles[static_cast<size_t>(m_cloudProfileSel)];
+            if (m_cloudActionSel == 0) startKoofrUpload(m_cloudGame, profile);
+            else if (m_cloudActionSel == 1) {
+                if (isRunning(m_cloudGame.id)) { say("Close the game before restoring its save."); return; }
+                m_koofrCancelRequested.store(false); m_koofrCanCancel.store(true);
+                m_koofrListGame = m_cloudGame; m_koofrListProfile = profile;
+                m_koofrOperation = "Loading cloud backups"; m_cloudView = CloudView::LoadingBackups;
+                m_koofrListJob = std::async(std::launch::async, [this, title = m_cloudGame.id, uid = profile.uid]() {
+                    offScreenCore(); std::vector<koofr::BackupFile> files;
+                    auto result = koofr::listBackups(title, uid, files, &m_koofrCancelRequested); threadDone();
+                    return std::make_pair(std::move(result), std::move(files));
+                });
+            } else m_cloudView = CloudView::Profiles;
+        }
+        return;
+    }
+    if (m_cloudView == CloudView::Backups) {
+        if (in.isDown(B::DDown) && !m_koofrBackups.empty()) { m_cloudBackupSel = std::min(m_cloudBackupSel + 1, static_cast<int>(m_koofrBackups.size()) - 1); if (m_cloudBackupSel >= m_cloudBackupTop + 3) m_cloudBackupTop = m_cloudBackupSel - 2; }
+        if (in.isDown(B::DUp) && !m_koofrBackups.empty()) { m_cloudBackupSel = std::max(0, m_cloudBackupSel - 1); if (m_cloudBackupSel < m_cloudBackupTop) m_cloudBackupTop = m_cloudBackupSel; }
+        if (in.isDown(B::A) && !m_koofrBackups.empty()) { m_koofrPendingBackup = m_koofrBackups[static_cast<size_t>(m_cloudBackupSel)]; m_cloudView = CloudView::ConfirmRestore; }
+        return;
+    }
+    if (m_cloudView == CloudView::ConfirmRestore) {
+        if (in.isDown(B::A)) startKoofrRestore(m_koofrListGame, m_koofrListProfile, m_koofrPendingBackup);
+        return;
+    }
+    if (m_cloudView == CloudView::LoadingBackups || m_cloudView == CloudView::Running) return;
+    if (m_cloudView == CloudView::Result) { if (in.isDown(B::A)) m_cloudView = CloudView::Actions; return; }
+    if (in.isDown(B::A) && m_cloudProfileSel >= 0 && m_cloudProfileSel < static_cast<int>(m_cloudProfiles.size())) {
+        openKoofrProfile(m_cloudGame, m_cloudProfiles[static_cast<size_t>(m_cloudProfileSel)]);
+        return;
+    }
+    if (in.isDown(B::DDown) && !m_cloudProfiles.empty()) {
+        m_cloudProfileSel = std::min(m_cloudProfileSel + 1, static_cast<int>(m_cloudProfiles.size()) - 1);
+        if (m_cloudProfileSel >= m_cloudProfileTop + 5) m_cloudProfileTop = m_cloudProfileSel - 4;
+    }
+    if (in.isDown(B::DUp) && !m_cloudProfiles.empty()) {
+        m_cloudProfileSel = std::max(0, m_cloudProfileSel - 1);
+        if (m_cloudProfileSel < m_cloudProfileTop) m_cloudProfileTop = m_cloudProfileSel;
+    }
+    if (in.touchUp()) {
+        const float x = in.touchX(), y = in.touchY();
+        for (size_t i = 0; i < m_cloudProfileHits.size(); ++i) {
+            const auto& hit = m_cloudProfileHits[i];
+            if (x >= hit.x && x <= hit.right() && y >= hit.y && y <= hit.bottom()) {
+                const int touchedProfile = m_cloudProfileTop + static_cast<int>(i);
+                m_cloudProfileSel = touchedProfile;
+                if (m_cloudProfileSel < m_cloudProfileTop) m_cloudProfileTop = m_cloudProfileSel;
+                if (m_cloudProfileSel >= m_cloudProfileTop + 5) m_cloudProfileTop = m_cloudProfileSel - 4;
+                openKoofrProfile(m_cloudGame, m_cloudProfiles[static_cast<size_t>(touchedProfile)]);
+                return;
+            }
+        }
+    }
+}
+
+void CardsActivity::drawSaveDataCloud(nxui::Renderer& r) {
+    const float a = easeOut(m_menuIn);
+    m_cloudProfileHits.clear();
+    // Use a fixed dark surface here. Dynamic M3 palette values can be light
+    // before the selected game's palette finishes updating, which made these
+    // cards white with white text on some themes.
+    const nxui::Color ink(0.95f, 0.96f, 0.99f, 1.f);
+    const nxui::Color quiet(0.70f, 0.75f, 0.84f, 1.f);
+    const nxui::Color panel(0.075f, 0.085f, 0.12f, 0.98f);
+    const nxui::Color raised(0.12f, 0.14f, 0.19f, 0.98f);
+    const nxui::Color primary = m3() ? m_m3.primary : nxui::Color(0.15f, 0.78f, 0.80f, 1.f);
+    r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.66f * a));
+    const nxui::Rect frame{36.f, 28.f, 1208.f, 664.f};
+    r.drawRoundedRect(frame, panel.withAlpha(a), 20.f);
+    r.drawRoundedRectOutline(frame, nxui::Color(1.f, 1.f, 1.f, 0.12f * a), 20.f, 1.f);
+
+    const auto art = m_art.find(m_cloudGame.id);
+    const nxui::Texture* iconTex = art != m_art.end() && art->second.icon && art->second.icon->valid()
+        ? art->second.icon.get() : nullptr;
+    const nxui::Rect gameIcon{78.f, 62.f, 88.f, 88.f};
+    if (iconTex) r.drawTextureRounded(iconTex, gameIcon, 8.f, kWhite.withAlpha(a));
+    else {
+        r.drawRoundedRect(gameIcon, raised.withAlpha(a), 8.f);
+        icon(r, "game", gameIcon.x + gameIcon.width * 0.5f, gameIcon.y + gameIcon.height * 0.5f, 36.f, quiet.withAlpha(a));
+    }
+    textMid(r, m_fBody, "CardsNX · KOofr backup", 190.f, 50.f, primary.withAlpha(a));
+    textMid(r, m_fTitle, fit(m_fTitle, m_cloudGame.name, 800.f), 188.f, 88.f, ink.withAlpha(a));
+    const std::string metadata = (m_cloudGame.version.empty() ? std::string() : trf("Version {version}", {m_cloudGame.version}))
+        + (m_cloudGame.author.empty() ? std::string() : (m_cloudGame.version.empty() ? "" : "   ·   ") + m_cloudGame.author);
+    textMid(r, m_fBody, fit(m_fBody, metadata, 800.f), 190.f, 124.f, quiet.withAlpha(a));
+    const nxui::Rect buildBadge{1050.f, 57.f, 150.f, 34.f};
+    r.drawRoundedRect(buildBadge, primary.withAlpha(0.14f * a), 17.f);
+    r.drawRoundedRectOutline(buildBadge, primary.withAlpha(0.42f * a), 17.f, 1.f);
+    textMid(r, m_fPill, HOMENX_BUILD, buildBadge.x + buildBadge.width * 0.5f, buildBadge.y + 17.f, primary.withAlpha(a));
+    r.drawRect({72.f, 176.f, 1136.f, 1.f}, nxui::Color(1.f, 1.f, 1.f, 0.13f * a));
+
+    const nxui::Rect content{72.f, 204.f, 1136.f, 420.f};
+    if (m_cloudView == CloudView::Profiles) {
+        r.drawRoundedRect(content, raised.withAlpha(a), 14.f);
+        textMid(r, m_fTitle, "Choose a profile", content.x + 24.f, content.y + 30.f, ink.withAlpha(a));
+        textMid(r, m_fBody, "Select a console user to view backup options", content.x + 24.f, content.y + 60.f, quiet.withAlpha(a));
+        const float rowH = 66.f;
+        const size_t profileEnd = std::min(m_cloudProfiles.size(), static_cast<size_t>(m_cloudProfileTop + 5));
+        for (size_t i = static_cast<size_t>(m_cloudProfileTop); i < profileEnd; ++i) {
+            const nxui::Rect row{content.x + 18.f, content.y + 90.f + rowH * static_cast<float>(i - static_cast<size_t>(m_cloudProfileTop)), content.width - 36.f, rowH - 7.f};
+        const bool chosen = static_cast<int>(i) == m_cloudProfileSel;
+        m_cloudProfileHits.push_back(row);
+        r.drawRoundedRect(row, chosen ? primary.withAlpha(0.12f * a) : raised.withAlpha(a), 9.f);
+        if (chosen) {
+            r.drawRoundedRectOutline(row, primary.withAlpha(a), 9.f, 1.5f);
+            r.drawRoundedRect({row.x, row.y + 10.f, 3.f, row.height - 20.f}, primary.withAlpha(a), 1.5f);
+        }
+        const float cy = row.y + row.height * 0.5f;
+        const nxui::Rect avatar{row.x + 14.f, cy - 20.f, 40.f, 40.f};
+        if (m_cloudProfiles[i].picture) r.drawTextureRounded(m_cloudProfiles[i].picture, avatar, 24.f, kWhite.withAlpha(a));
+        else {
+            r.drawCircle({avatar.x + 20.f, cy}, 20.f, nxui::Color(1.f, 1.f, 1.f, 0.12f * a), 32);
+            icon(r, "user", avatar.x + 20.f, cy, 18.f, quiet.withAlpha(a));
+        }
+            char uid[36]{};
+        std::snprintf(uid, sizeof(uid), "UID ...%08llX",
+                      static_cast<unsigned long long>(m_cloudProfiles[i].uid.uid[1] & 0xFFFFFFFFull));
+            textMid(r, m_fPill, fit(m_fPill, m_cloudProfiles[i].name, 700.f), row.x + 66.f, cy - 7.f, ink.withAlpha(a));
+            textMid(r, m_fBody, uid, row.x + 66.f, cy + 13.f, quiet.withAlpha(a), 0.78f);
+            textMid(r, m_fBody, chosen ? "PRESS A TO OPEN" : "", row.right() - 110.f, cy, primary.withAlpha(a), 0.70f);
+        }
+        if (m_cloudProfiles.empty()) {
+            const bool loading = m_cloudUsersJob.valid();
+            textMid(r, m_fTitle, loading ? "Loading profiles..." : "No profiles found", content.x + content.width * 0.5f, content.y + 220.f, quiet.withAlpha(a));
+            if (loading) {
+                const nxui::Rect track{content.x + 220.f, content.y + 250.f, content.width - 440.f, 20.f};
+                r.drawRoundedRect(track, nxui::Color(1.f,1.f,1.f,0.12f*a), 10.f);
+                const float phase = std::fmod(m_time * 0.75f, 1.f);
+                r.drawRoundedRect({track.x + phase * (track.width * 0.68f), track.y, track.width * 0.32f, track.height}, primary.withAlpha(a), 10.f);
+            }
+        }
+        const std::string hint = "A  Open profile     B  Back";
+        textMid(r, m_fBody, hint, frame.right() - 30.f - measured(m_fBody, hint).x, frame.bottom() - 24.f, quiet.withAlpha(a));
+        return;
+    }
+
+    const nxui::Rect detail{content.x, content.y, 690.f, content.height};
+    const nxui::Rect actions{detail.right() + 18.f, content.y, content.width - 708.f, content.height};
+    r.drawRoundedRect(detail, raised.withAlpha(a), 14.f);
+    r.drawRoundedRect(actions, raised.withAlpha(a), 14.f);
+    if (m_cloudProfileSel >= 0 && m_cloudProfileSel < static_cast<int>(m_cloudProfiles.size())) {
+        const auto& profile = m_cloudProfiles[static_cast<size_t>(m_cloudProfileSel)];
+        textMid(r, m_fBody, "PROFILE DETAILS", detail.x + 24.f, detail.y + 28.f, quiet.withAlpha(a));
+        const nxui::Rect avatar{detail.x + 24.f, detail.y + 64.f, 76.f, 76.f};
+        if (profile.picture) r.drawTextureRounded(profile.picture, avatar, 30.f, kWhite.withAlpha(a));
+        else {
+            r.drawCircle({avatar.x + 29.f, avatar.y + 29.f}, 29.f, primary.withAlpha(0.18f * a), 36);
+            icon(r, "user", avatar.x + 29.f, avatar.y + 29.f, 24.f, primary.withAlpha(a));
+        }
+        textMid(r, m_fTitle, fit(m_fTitle, profile.name, 500.f), detail.x + 120.f, detail.y + 82.f, ink.withAlpha(a));
+        char uid[40]{};
+        char titleId[17]{};
+        char fullUid[33]{};
+        std::snprintf(titleId, sizeof(titleId), "%016llX", static_cast<unsigned long long>(m_cloudGame.id));
+        std::snprintf(fullUid, sizeof(fullUid), "%016llX%016llX",
+                      static_cast<unsigned long long>(profile.uid.uid[0]),
+                      static_cast<unsigned long long>(profile.uid.uid[1]));
+        std::snprintf(uid, sizeof(uid), "UID %016llX%016llX",
+                      static_cast<unsigned long long>(profile.uid.uid[0]),
+                      static_cast<unsigned long long>(profile.uid.uid[1]));
+        textMid(r, m_fBody, uid, detail.x + 122.f, detail.y + 112.f, quiet.withAlpha(a), 0.86f);
+        r.drawRect({detail.x + 24.f, detail.y + 168.f, detail.width - 48.f, 1.f}, nxui::Color(1.f, 1.f, 1.f, 0.10f * a));
+        textMid(r, m_fBody, "GAME", detail.x + 24.f, detail.y + 198.f, quiet.withAlpha(a));
+        textMid(r, m_fPill, fit(m_fPill, m_cloudGame.name, detail.width - 48.f), detail.x + 24.f, detail.y + 230.f, ink.withAlpha(a));
+        textMid(r, m_fBody, "BACKUP STATUS", detail.x + 24.f, detail.y + 280.f, quiet.withAlpha(a));
+        const std::string status = m_cloudStatusText.empty() ? "Backup status is not checked automatically" : m_cloudStatusText;
+        textMid(r, m_fBody, fit(m_fBody, status, detail.width - 48.f), detail.x + 24.f, detail.y + 312.f,
+                quiet.withAlpha(a), 0.82f);
+        const std::string fullPath = "SYNC/" + std::string(titleId) + "/" + std::string(fullUid);
+        const std::string shownPath = m_cloudFullText ? fullPath
+            : "SYNC/" + std::string(titleId) + "/..." + std::string(fullUid + 24);
+        textMid(r, m_fBody, "CLOUD BACKUP LOCATION", detail.x + 24.f, detail.y + 356.f, quiet.withAlpha(a), 0.78f);
+        const auto pathLines = wrap(m_fPill, shownPath, detail.width - 48.f);
+        for (size_t i = 0; i < pathLines.size() && i < 2; ++i)
+            textMid(r, m_fPill, pathLines[i], detail.x + 24.f, detail.y + 385.f + static_cast<float>(i) * 22.f, ink.withAlpha(a));
+    }
+    textMid(r, m_fBody, "BACKUP ACTIONS", actions.x + 22.f, actions.y + 30.f, quiet.withAlpha(a));
+    const nxui::Rect action{actions.x + 16.f, actions.y + 56.f, actions.width - 32.f, actions.height - 72.f};
+    if (m_cloudView == CloudView::Actions) {
+        const char* labels[] = {"Upload save", "Restore backup", "Back to profiles"};
+        for (int i = 0; i < 3; ++i) {
+            nxui::Rect row{action.x + 6.f, action.y + 12.f + 88.f * i, action.width - 12.f, 72.f};
+            r.drawRoundedRect(row, i == m_cloudActionSel ? primary.withAlpha(0.17f*a) : nxui::Color(1.f,1.f,1.f,0.035f*a), 10.f);
+            if (i == m_cloudActionSel) r.drawRoundedRectOutline(row, primary.withAlpha(a), 10.f, 1.5f);
+            textMid(r, m_fPill, std::string(i == m_cloudActionSel ? "A  " : "    ") + labels[i], row.x + 18.f, row.y + 27.f, i == m_cloudActionSel ? primary.withAlpha(a) : ink.withAlpha(a));
+            const char* descriptions[] = {"Create and upload a new save backup", "Browse cloud backups and restore one", "Return to profile selection"};
+            textMid(r, m_fBody, descriptions[i], row.x + 20.f, row.y + 51.f, quiet.withAlpha(a), 0.82f);
+        }
+    } else {
+        std::string title, detailText;
+        if (m_cloudView == CloudView::LoadingBackups) { title = "Loading cloud backups"; detailText = "Please wait..."; }
+        else if (m_cloudView == CloudView::Backups) {
+            title = "Choose a backup to restore";
+            if (!m_koofrBackups.empty())
+                detailText = "Backup " + std::to_string(m_cloudBackupSel + 1) + " of " + std::to_string(m_koofrBackups.size()) + "  ·  D-pad to browse";
+            if (m_koofrBackups.empty()) detailText = "No backups found for this profile.";
+            else {
+                const size_t end = std::min(m_koofrBackups.size(), static_cast<size_t>(m_cloudBackupTop + 3));
+                for (size_t i = static_cast<size_t>(m_cloudBackupTop); i < end; ++i) {
+                    const auto& backup = m_koofrBackups[i];
+                    const float yy = action.y + 64.f + 76.f * static_cast<float>(i - static_cast<size_t>(m_cloudBackupTop));
+                    const nxui::Rect row{action.x + 8.f, yy, action.width - 16.f, 66.f};
+                    const bool selected = static_cast<int>(i) == m_cloudBackupSel;
+                    r.drawRoundedRect(row, selected ? primary.withAlpha(0.15f*a) : nxui::Color(1.f,1.f,1.f,0.04f*a), 10.f);
+                    if (selected) r.drawRoundedRectOutline(row, primary.withAlpha(a), 10.f, 1.4f);
+                    const bool generatedName = backup.name.rfind("save-", 0) == 0
+                        && backup.name.size() > 9 && backup.name.compare(backup.name.size() - 4, 4, ".zip") == 0;
+                    std::string label = generatedName ? "Save backup" : backup.name;
+                    if (!generatedName && label.size() > 4 && label.compare(label.size() - 4, 4, ".zip") == 0)
+                        label.resize(label.size() - 4);
+                    textMid(r, m_fPill, fit(m_fPill, std::string(selected ? "A  " : "    ") + label, row.width - 28.f), row.x + 14.f, row.y + 24.f,
+                            selected ? primary.withAlpha(a) : ink.withAlpha(a));
+                    char meta[96]{};
+                    char date[32] = "Date unavailable";
+                    if (backup.modified > 0) {
+                        std::int64_t seconds = backup.modified;
+                        if (seconds > 1000000000000ll) seconds /= 1000;
+                        const std::time_t timestamp = static_cast<std::time_t>(seconds);
+                        std::tm* local = std::localtime(&timestamp);
+                        if (local) std::strftime(date, sizeof(date), "%Y-%m-%d %H:%M", local);
+                    }
+                    char sizeText[32]{};
+                    if (backup.size >= (1ull << 30)) std::snprintf(sizeText, sizeof(sizeText), "%.1f GB", static_cast<double>(backup.size) / (1ull << 30));
+                    else if (backup.size >= (1ull << 20)) std::snprintf(sizeText, sizeof(sizeText), "%.1f MB", static_cast<double>(backup.size) / (1ull << 20));
+                    else std::snprintf(sizeText, sizeof(sizeText), "%.1f KB", static_cast<double>(backup.size) / 1024.0);
+                    std::snprintf(meta, sizeof(meta), "%s  ·  %s", date, sizeText);
+                    textMid(r, m_fBody, fit(m_fBody, meta, row.width - 32.f), row.x + 18.f, row.y + 47.f, quiet.withAlpha(a), 0.78f);
+                }
+            }
+        } else if (m_cloudView == CloudView::ConfirmRestore) { title = "Confirm restore"; detailText = "A replaces the local save. A safety copy is created first."; }
+        else if (m_cloudView == CloudView::Running) { title = m_koofrOperation; detailText = std::to_string(m_koofrProgress.load()) + "%"; }
+        else { title = m_koofrLastOk ? "Operation complete" : "Operation failed"; detailText = m_cloudResultText; }
+        textMid(r, m_fPill, title, action.x + 18.f, action.y + 24.f, primary.withAlpha(a));
+        if (m_cloudView == CloudView::Result && m_cloudFullText) {
+            const auto messageLines = wrap(m_fBody, detailText, action.width - 36.f);
+            for (size_t i = 0; i < messageLines.size() && i < 11; ++i)
+                textMid(r, m_fBody, messageLines[i], action.x + 18.f, action.y + 58.f + static_cast<float>(i) * 22.f, ink.withAlpha(a));
+        } else {
+            textMid(r, m_fBody, fit(m_fBody, detailText, action.width - 36.f), action.x + 18.f, action.y + 52.f, ink.withAlpha(a));
+        }
+        if (m_cloudView == CloudView::Running) {
+            nxui::Rect track{action.x + 18.f, action.y + 76.f, action.width - 36.f, 12.f};
+            r.drawRoundedRect(track, nxui::Color(1.f,1.f,1.f,0.13f*a), 6.f);
+            nxui::Rect fill = track; fill.width *= std::min(100u, m_koofrProgress.load()) / 100.f;
+            if (fill.width > 0) r.drawRoundedRect(fill, primary.withAlpha(a), 6.f);
+        }
+    }
+    if (m_cloudView == CloudView::LoadingBackups || m_cloudView == CloudView::Running) {
+        const bool running = m_cloudView == CloudView::Running;
+        const nxui::Rect shade{0.f, 0.f, 1280.f, 720.f};
+        r.drawRect(shade, nxui::Color(0.f, 0.f, 0.f, 0.76f * a));
+        const nxui::Rect modal{150.f, 220.f, 980.f, 280.f};
+        r.drawRoundedRect(modal, panel.withAlpha(a), 22.f);
+        r.drawRoundedRectOutline(modal, nxui::Color(1.f,1.f,1.f,0.16f*a), 22.f, 1.5f);
+        textMid(r, m_fTitle, running ? m_koofrOperation : "Loading cloud backups", 640.f, 278.f, ink.withAlpha(a));
+        textMid(r, m_fPill, running ? std::to_string(m_koofrProgress.load()) + "%" : "Please wait...", 640.f, 328.f, quiet.withAlpha(a));
+        const nxui::Rect track{230.f, 372.f, 820.f, 30.f};
+        r.drawRoundedRect(track, nxui::Color(1.f,1.f,1.f,0.13f*a), 15.f);
+        if (running) {
+            nxui::Rect fill = track;
+            fill.width *= std::min(100u, m_koofrProgress.load()) / 100.f;
+            if (fill.width > 0.f) r.drawRoundedRect(fill, primary.withAlpha(a), 15.f);
+        } else {
+            const float phase = std::fmod(m_time * 0.75f, 1.f);
+            r.drawRoundedRect({track.x + phase * (track.width * 0.68f), track.y, track.width * 0.32f, track.height}, primary.withAlpha(a), 15.f);
+        }
+        const std::string busyHint = running && !m_koofrCanCancel.load() ? "Save write in progress; please wait" : "B  Cancel operation";
+        textMid(r, m_fBody, busyHint, 640.f, 452.f, quiet.withAlpha(a));
+        return;
+    }
+    std::string hint = (m_cloudView == CloudView::Actions ? "X  Toggle full cloud path     "
+        : m_cloudView == CloudView::Result ? "X  Expand/collapse result     "
+        : m_cloudView == CloudView::Backups ? "A  Select backup     " : "");
+    hint += "B  Back     " HOMENX_BUILD "  -  CardsNX";
+    textMid(r, m_fBody, hint, frame.right() - 30.f - measured(m_fBody, hint).x, frame.bottom() - 24.f, quiet.withAlpha(a));
+}
+
+void CardsActivity::openKoofrProfile(const Game& game, const CloudProfileRow& profile) {
+    const auto creds = koofr::loadCredentials();
+    if (!creds.configured()) {
+        say("Configure Koofr first in Settings > Storage > Koofr.");
+        return;
+    }
+    m_cloudView = CloudView::Actions;
+    m_cloudActionSel = 0;
+    m_cloudFullText = false;
+}
+
+void CardsActivity::startKoofrUpload(const Game& game, const CloudProfileRow& profile) {
+    if (isRunning(game.id)) { say("Close or resume and close this game before backing up its save."); return; }
+    if (m_koofrJob.valid()) { say("Wait for the current Koofr transfer."); return; }
+    m_koofrCancelRequested.store(false); m_koofrCanCancel.store(true); m_cloudView = CloudView::Running;
+    m_koofrProgress.store(0); m_koofrOperation = "Uploading save...";
+    m_koofrJob = std::async(std::launch::async, [this, game, profile]() {
+        offScreenCore(); auto result = koofr::uploadSave(game.id, profile.uid, game.name, profile.name, m_koofrProgress, &m_koofrCancelRequested, &m_koofrCanCancel); threadDone(); return result;
+    });
+    say("Creating and uploading save backup...");
+}
+
+void CardsActivity::startKoofrRestore(const Game& game, const CloudProfileRow& profile, const koofr::BackupFile& backup) {
+    if (isRunning(game.id)) { say("Close or resume and close this game before restoring its save."); return; }
+    if (m_koofrJob.valid()) { say("Wait for the current Koofr operation."); return; }
+    m_koofrPendingBackup = backup;
+    if (m_cloudView == CloudView::ConfirmRestore) {
+        m_koofrCancelRequested.store(false); m_koofrCanCancel.store(true);
+        m_koofrProgress.store(0); m_koofrOperation = "Restoring save..."; m_cloudView = CloudView::Running;
+        m_koofrJob = std::async(std::launch::async, [this, game, profile, backup]() {
+            offScreenCore(); auto result = koofr::restoreSave(game.id, profile.uid, backup, m_koofrProgress, &m_koofrCancelRequested, &m_koofrCanCancel); threadDone(); return result;
+        });
+    } else m_cloudView = CloudView::ConfirmRestore;
+}
+
+void CardsActivity::finishKoofrJobs() {
+    if (m_koofrJob.valid() && m_time - m_koofrProgressAt >= 1.f) {
+        m_koofrProgressAt = m_time;
+        say(m_koofrOperation + " " + std::to_string(m_koofrProgress.load()) + "%");
+    }
+    if (m_koofrListJob.valid() && m_koofrListJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        try {
+            auto result = m_koofrListJob.get();
+            m_koofrBackups = std::move(result.second);
+            if (!result.first.ok) {
+                m_koofrLastMessage = result.first.message;
+                m_koofrLastOk = false;
+                m_cloudResultText = result.first.message; m_cloudView = CloudView::Result;
+            } else if (m_koofrBackups.empty()) {
+                m_cloudResultText = result.first.message; m_koofrLastOk = true; m_cloudView = CloudView::Backups;
+            } else {
+                m_cloudBackupSel = m_cloudBackupTop = 0; m_cloudView = CloudView::Backups;
+            }
+        } catch (...) {
+            m_koofrLastMessage = "Could not read the Koofr backup list";
+            m_koofrLastOk = false;
+            say("Could not read the Koofr backup list.");
+        }
+        m_koofrOperation.clear();
+    }
+    if (m_koofrJob.valid() && m_koofrJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        try {
+            const auto result = m_koofrJob.get();
+            m_koofrLastMessage = result.message;
+            m_koofrLastOk = result.ok;
+            m_cloudResultText = result.message; m_cloudView = CloudView::Result;
+            say(result.message);
+        }
+        catch (...) { say("Koofr operation failed unexpectedly."); }
+        m_koofrOperation.clear(); app().requestRedraw();
+    }
 }
 
 // Plus (and the panel's "..."): what can be done with the chosen card.
@@ -4852,6 +5295,14 @@ void CardsActivity::openOptions() {
     std::vector<MenuItem> pictures, organize; // (each a popup of its own: the + menu was 15 rows long)
     items.push_back(action(running ? "Resume" : g.action == "get" ? "Get" : game ? "Play" : "Open", [this]() { play(); }));
     items.back().glyph = g.action == "get" ? "download" : "play";
+    if (game) {
+        MenuItem cloud = action("Koofr backup", [this, g]() {
+            openSaveDataCloud(g);
+        });
+        cloud.detail = "Back up and restore this game's saves with Koofr";
+        cloud.glyph = "download";
+        items.push_back(std::move(cloud));
+    }
 #ifdef SWITCHU_MENU
     if (g.homebrew && !g.path.empty()) {
         items.push_back(action("Open in applet mode", [this, path = g.path] { openNro(path, true); }));
@@ -4900,7 +5351,7 @@ void CardsActivity::openOptions() {
         organize.push_back(action("Hide this card", [this, g]() { hideCard(g); })); // (it stays installed)
         organize.back().glyph = "moon";
     }
-    if (g.action.empty() && m_page != kNintendo && m_page < kPageCount) // onto another page: ports with the games, ...
+    if (g.action.empty() && m_page != kNintendo && m_page < kPageCount) // onto another built-in page
         for (int to : {static_cast<int>(kGames), static_cast<int>(kHomebrew), static_cast<int>(kMedia)})
             if (to != m_page) {
                 organize.push_back(action(trf("Move to {page}", {pageName(to)}), [this, g, to]() { moveToPage(g, to); }));
@@ -8882,6 +9333,51 @@ void CardsActivity::buildSettings() {
     storage.rows.back().detail = "Move installed game data; save data stays on the console";
     storage.rows.push_back(action("Delete save data", [this]() { openSaveData(); }));
     storage.rows.back().detail = "A game's saved progress, for good. Back it up first (JKSV)";
+    MenuItem koofrSettings = action("Koofr cloud backups", [this]() {
+        const auto current = koofr::loadCredentials();
+        openMenu("Koofr credentials", {
+            action("Account email", [this, current]() {
+                auto saveEmail = [this](const std::string& email) {
+                        auto c = koofr::loadCredentials(); c.email = email;
+                        std::string error;
+                        if (!koofr::saveCredentials(c, error)) say(error); else say("Koofr email saved.");
+                    };
+#ifdef SWITCHU_MENU
+                enterText("Koofr email", "Email for your Koofr account", current.email, 160, std::move(saveEmail), nullptr, false);
+#else
+                askText("Koofr email", "Email for your Koofr account", current.email, 160, std::move(saveEmail));
+#endif
+            }),
+            action("Application password", [this, current]() {
+                auto savePassword = [this](const std::string& password) {
+                        auto c = koofr::loadCredentials(); c.appPassword = password;
+                        std::string error;
+                        if (!koofr::saveCredentials(c, error)) say(error); else say("Koofr application password saved.");
+                    };
+#ifdef SWITCHU_MENU
+                enterText("Koofr application password", "Create an app password in your Koofr account", current.appPassword, 128,
+                          std::move(savePassword), nullptr, true);
+#else
+                askText("Koofr application password", "Create an app password in your Koofr account", current.appPassword, 128,
+                        std::move(savePassword));
+#endif
+            }),
+            info("Stored email", [current]() { return current.email.empty() ? std::string("Not configured") : current.email; }),
+            info("Application password", [current]() { return current.appPassword.empty() ? std::string("Not configured") : std::string("Saved (hidden)"); }),
+            action("Test Koofr connection", [this]() {
+                if (m_koofrJob.valid()) { say("Wait for the current Koofr transfer."); return; }
+                m_koofrOperation = "Testing Koofr connection...";
+                m_koofrJob = std::async(std::launch::async, []() { offScreenCore(); auto result = koofr::testConnection(); threadDone(); return result; });
+                say("Testing Koofr connection...");
+            }),
+        });
+    });
+    koofrSettings.value = []() {
+        const auto c = koofr::loadCredentials();
+        return c.configured() ? c.email : std::string("Not configured");
+    };
+    koofrSettings.detail = "Application password is stored at config/CardsNX/koofr.json";
+    storage.rows.push_back(std::move(koofrSettings));
     m_sheet.push_back(std::move(storage));
     // The console's own settings.
     Section net{"Internet", "wifi", {}};
@@ -9219,7 +9715,7 @@ void CardsActivity::buildSettings() {
     Section updates{"Updates", "sort", {}};
 #ifdef SWITCHU_MENU
     m_updateInstalled = switchu::manager::ReleaseUpdater::installedVersion(); // (a file: not every frame)
-    updates.rows.push_back(info("Installed", [this]() { return m_updateInstalled; }));
+    updates.rows.push_back(info("Version-C", [this]() { return m_updateInstalled; }));
 #else
     updates.rows.push_back(info("CardsNX", []() { return shownVersion(); }));
 #endif
@@ -10621,10 +11117,17 @@ void CardsActivity::closePopup() {
     if (m_bootMemoryWarning) return;
 #endif
     if (auto back = std::exchange(m_switubeTrackBack, {})) back();
-    else m_menu.clear();
+    else {
+        m_menu.clear();
+        m_cloudScreenOpen = false;
+    }
 }
 
 bool CardsActivity::updatePopup() {
+    if (m_cloudScreenOpen) {
+        updateSaveDataCloud();
+        return true;
+    }
     if (m_menu.empty()) return false;
     if (m_menuSel >= 0 && m_menuSel < static_cast<int>(m_menu.size()) &&
         m_menu[m_menuSel].songOptions && app().input().isDown(nxui::Button::X)) {
@@ -11328,6 +11831,8 @@ void CardsActivity::onUpdate(float dt) {
     // A slow frame no longer jumps everything ahead (it looked like stutter):
     // things move a little slower for a moment instead.
     dt = std::min(dt, 1.f / 30.f);
+    finishSaveDataCloudUsers();
+    finishKoofrJobs();
     m_wantPlayers.store(m_settings.players, std::memory_order_relaxed); // (read by worker 0)
 #ifdef SWITCHU_MENU
     std::uint64_t t = armGetSystemTick();
@@ -12085,6 +12590,10 @@ void CardsActivity::onUpdate(float dt) {
     }
     if (m_task != Task::None) {
         updateTask();
+        return;
+    }
+    if (m_cloudScreenOpen) {
+        updateSaveDataCloud();
         return;
     }
     if (handleTouch()) return;
@@ -14824,6 +15333,10 @@ void CardsActivity::drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect&
 
 void CardsActivity::drawPopup(nxui::Renderer& r) {
     const float a = easeOut(m_menuIn);
+    if (m_cloudScreenOpen) {
+        drawSaveDataCloud(r);
+        return;
+    }
     if (m_notifOpen) {
         // A card for each: a bell on an accent tile, who or what, then the words.
         const float rows = static_cast<float>(std::max<size_t>(1, m_notifRows.size()));

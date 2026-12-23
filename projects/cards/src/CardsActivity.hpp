@@ -7,6 +7,7 @@
 #include <switchu/lock_screen_policy.hpp>
 #include "Switube.hpp"
 #include "Spotify.hpp"
+#include "KoofrBackup.hpp"
 
 #include <nxui/Activity.hpp>
 #include <nxui/core/Font.hpp>
@@ -986,6 +987,42 @@ private:
     std::string m_menuTitle;
     std::vector<MenuItem> m_menu;
     int m_menuSel = 0;
+    Game m_cloudGame;
+    std::future<std::vector<User>> m_cloudUsersJob;
+    std::vector<std::unique_ptr<nxui::Texture>> m_cloudUserPictures;
+    struct CloudProfileRow { AccountUidLike uid; std::string name; const nxui::Texture* picture = nullptr; };
+    std::vector<CloudProfileRow> m_cloudProfiles;
+    std::vector<nxui::Rect> m_cloudProfileHits;
+    int m_cloudProfileSel = 0, m_cloudProfileTop = 0;
+    enum class CloudView { Profiles, Actions, LoadingBackups, Backups, ConfirmRestore, Running, Result };
+    CloudView m_cloudView = CloudView::Profiles;
+    int m_cloudActionSel = 0, m_cloudBackupSel = 0, m_cloudBackupTop = 0;
+    bool m_cloudFullText = false;
+    koofr::BackupFile m_koofrPendingBackup;
+    std::atomic<bool> m_koofrCancelRequested{false};
+    std::atomic<bool> m_koofrCanCancel{false};
+    std::string m_cloudResultText;
+    std::vector<nxui::Rect> m_cloudBackupHits;
+    bool m_cloudScreenOpen = false;
+    void openSaveDataCloud(const Game& game);
+    void openKoofrProfile(const Game& game, const CloudProfileRow& profile);
+    void finishKoofrJobs();
+    void startKoofrUpload(const Game& game, const CloudProfileRow& profile);
+    void startKoofrRestore(const Game& game, const CloudProfileRow& profile, const koofr::BackupFile& backup);
+    void finishSaveDataCloudUsers();
+    void updateSaveDataCloud();
+    void drawSaveDataCloud(nxui::Renderer& r);
+    std::future<std::pair<koofr::Outcome, std::vector<koofr::BackupFile>>> m_koofrListJob;
+    Game m_koofrListGame;
+    CloudProfileRow m_koofrListProfile;
+    std::string m_cloudStatusText;
+    std::future<koofr::Outcome> m_koofrJob;
+    koofr::Progress m_koofrProgress{0};
+    std::string m_koofrOperation;
+    std::string m_koofrLastMessage;
+    bool m_koofrLastOk = false;
+    float m_koofrProgressAt = 0.f;
+    std::vector<koofr::BackupFile> m_koofrBackups;
     bool m_notifOpen = false;
     std::vector<std::pair<std::string, std::string>> m_notifRows; // title, detail
     std::string m_message;

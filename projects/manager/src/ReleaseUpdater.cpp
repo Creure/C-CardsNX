@@ -780,8 +780,17 @@ std::string ReleaseUpdater::displayVersion() {
 std::string ReleaseUpdater::installedVersion() {
     std::ifstream in("sdmc:/switch/CardsNX/homenx-build.txt");
     std::string line;
-    if (in && std::getline(in, line) && line.rfind("build ", 0) == 0) return line;
-    return "build 0";
+    if (in && std::getline(in, line)) {
+        if (line.size() >= 3 && line.rfind("C-", 0) == 0
+            && std::all_of(line.begin() + 2, line.end(), [](unsigned char c) { return std::isdigit(c); }))
+            return line.substr(2);
+        if (line.rfind("build ", 0) == 0) return line;
+    }
+    const std::string build = HOMENX_BUILD;
+    if (build.size() >= 3 && build.rfind("C-", 0) == 0
+        && std::all_of(build.begin() + 2, build.end(), [](unsigned char c) { return std::isdigit(c); }))
+        return build.substr(2);
+    return "0";
 }
 
 void ReleaseUpdater::applyPending() {
