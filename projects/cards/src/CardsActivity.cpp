@@ -281,9 +281,9 @@ std::string playTime(std::uint64_t seconds) {
     return trf("{h}h {m}m", {std::to_string(h), std::to_string(m % 60)});
 }
 
-// CardsNX public version label. The independent C- build number is shown in Updates.
+// C-CardsNX public version label. The independent C- build number is shown in Updates.
 std::string shownVersion() {
-    return "v3.0 CQol";
+    return "v3.0.1";
 }
 
 std::string lastPlayed(std::uint64_t at) {
@@ -9756,7 +9756,7 @@ void CardsActivity::buildSettings() {
     m_sheet.push_back(std::move(updates));
 
     Section about{"About", "dots", {}};
-    about.rows.push_back(info("CardsNX", []() { return shownVersion(); }));
+    about.rows.push_back(info("C-CardsNX", []() { return shownVersion(); }));
     about.rows.push_back(info("System version", [this]() { return m_console.firmware.empty() ? std::string("-") : m_console.firmware; }));
     about.rows.push_back(info("Atmosphere", [this]() { return m_console.atmosphere.empty() ? std::string("-") : m_console.atmosphere; }));
     about.rows.push_back(info("Games", [this]() { return std::to_string(m_pages[kGames].size()); }));

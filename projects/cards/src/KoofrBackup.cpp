@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <mutex>
 #include <sstream>
 #include <thread>
@@ -83,6 +84,49 @@ void logResult(const char* label, Result result) noexcept {
         if (!file) return;
         std::fprintf(file, "%s:0x%08X\n", label ? label : "result",
                      static_cast<unsigned>(result));
+        std::fclose(file);
+    } catch (...) {}
+}
+void logRestoreFile(const char* label, const std::string& path, std::uint64_t size,
+                    Result result, std::uint64_t filesDone, std::uint64_t bytesDone) noexcept {
+    try {
+        std::array<char, 256> safePath{};
+        const std::size_t count = std::min(path.size(), safePath.size() - 1);
+        for (std::size_t i = 0; i < count; ++i) {
+            const unsigned char c = static_cast<unsigned char>(path[i]);
+            safePath[i] = c >= 0x20 && c != 0x7F ? static_cast<char>(c) : '_';
+        }
+        std::lock_guard<std::mutex> lock(g_debugLogMutex);
+        std::error_code ec;
+        std::filesystem::create_directories("sdmc:/config/CardsNX", ec);
+        if (ec) return;
+        FILE* file = std::fopen(kDebugLogPath, "ab");
+        if (!file) return;
+        std::fprintf(file,
+                     "%s:path=%s:size=%llu:result=0x%08X:module=%u:description=%u:files_done=%llu:bytes_done=%llu\n",
+                     label ? label : "restore:file", safePath.data(),
+                     static_cast<unsigned long long>(size), static_cast<unsigned>(result),
+                     static_cast<unsigned>(R_MODULE(result)), static_cast<unsigned>(R_DESCRIPTION(result)),
+                     static_cast<unsigned long long>(filesDone), static_cast<unsigned long long>(bytesDone));
+        std::fclose(file);
+    } catch (...) {}
+}
+void logSaveSpace(const char* label, FsFileSystem* fs, const char* path) noexcept {
+    if (!fs) return;
+    s64 freeBytes = -1, totalBytes = -1;
+    const Result freeRc = fsFsGetFreeSpace(fs, path, &freeBytes);
+    const Result totalRc = fsFsGetTotalSpace(fs, path, &totalBytes);
+    try {
+        std::lock_guard<std::mutex> lock(g_debugLogMutex);
+        std::error_code ec;
+        std::filesystem::create_directories("sdmc:/config/CardsNX", ec);
+        if (ec) return;
+        FILE* file = std::fopen(kDebugLogPath, "ab");
+        if (!file) return;
+        std::fprintf(file, "%s:free_rc=0x%08X:free_bytes=%lld:total_rc=0x%08X:total_bytes=%lld\n",
+                     label ? label : "restore:save-space", static_cast<unsigned>(freeRc),
+                     static_cast<long long>(freeBytes), static_cast<unsigned>(totalRc),
+                     static_cast<long long>(totalBytes));
         std::fclose(file);
     } catch (...) {}
 }
@@ -468,6 +512,50 @@ bool applyDirectory(const std::string& source, const std::string& device, std::s
         return false;
     }
 
+    std::uint64_t requiredFiles = 0;
+    std::uint64_t requiredBytes = 0;
+    std::filesystem::recursive_directory_iterator scan(source, ec), scanEnd;
+    if (ec) {
+        error = "Could not inspect the prepared backup before restore: " + ec.message();
+        logStage("restore:preflight-enumeration-failed");
+        return false;
+    }
+    for (; scan != scanEnd; scan.increment(ec)) {
+        if (ec) {
+            error = "Could not inspect the prepared backup before restore: " + ec.message();
+            logStage("restore:preflight-enumeration-failed");
+            return false;
+        }
+        const bool regular = scan->is_regular_file(ec);
+        if (ec) {
+            error = "Could not inspect a prepared backup file: " + ec.message();
+            logStage("restore:preflight-file-inspection-failed");
+            return false;
+        }
+        if (!regular) continue;
+        const std::uintmax_t size = scan->file_size(ec);
+        if (ec || size > std::numeric_limits<std::uint64_t>::max() - requiredBytes) {
+            error = "Could not calculate the prepared backup size.";
+            logStage("restore:preflight-size-failed");
+            return false;
+        }
+        ++requiredFiles;
+        requiredBytes += static_cast<std::uint64_t>(size);
+    }
+    logCount("restore:preflight-files", static_cast<std::size_t>(requiredFiles));
+    logCount("restore:preflight-required-bytes", static_cast<std::size_t>(requiredBytes));
+    s64 totalSpace = -1;
+    const Result totalSpaceRc = fsFsGetTotalSpace(saveFs, saveRoot, &totalSpace);
+    logResult("restore:preflight-total-space", totalSpaceRc);
+    if (R_SUCCEEDED(totalSpaceRc) && totalSpace >= 0 && requiredBytes > static_cast<std::uint64_t>(totalSpace)) {
+        logStage("restore:preflight-capacity-failed");
+        error = "This backup needs " + std::to_string(requiredBytes)
+              + " bytes, but the selected save supports " + std::to_string(totalSpace)
+              + " bytes. The existing save was not changed.";
+        return false;
+    }
+    logSaveSpace("restore:preflight-space", saveFs, saveRoot);
+    logSaveSpace("restore:save-space-before-clean", saveFs, saveRoot);
     const Result cleanRc = fsFsCleanDirectoryRecursively(saveFs, saveRoot);
     logResult("restore:clean-save", cleanRc);
     if (R_FAILED(cleanRc)) {
@@ -476,8 +564,19 @@ bool applyDirectory(const std::string& source, const std::string& device, std::s
         error = "The system could not clear the save (" + std::string(code) + ").";
         return false;
     }
+    const Result cleanCommitRc = fsFsCommit(saveFs);
+    logResult("restore:commit-clean-save", cleanCommitRc);
+    if (R_FAILED(cleanCommitRc)) {
+        char code[16]{};
+        std::snprintf(code, sizeof(code), "0x%08X", static_cast<unsigned>(cleanCommitRc));
+        error = "The system could not commit the cleared save (" + std::string(code) + ").";
+        return false;
+    }
+    logSaveSpace("restore:save-space-after-clean", saveFs, saveRoot);
 
     std::vector<u8> buffer(128 * 1024);
+    std::uint64_t filesDone = 0;
+    std::uint64_t bytesDone = 0;
     std::filesystem::recursive_directory_iterator it(source, ec), sourceEnd;
     if (ec) { error = "Could not read the prepared backup: " + ec.message(); return false; }
     for (; it != sourceEnd; it.increment(ec)) {
@@ -504,6 +603,7 @@ bool applyDirectory(const std::string& source, const std::string& device, std::s
         if (directory) {
             const Result rc = fsFsCreateDirectory(pathFs, savePath);
             logResult("restore:create-directory", rc);
+            logRestoreFile("restore:create-directory-detail", rel.generic_string(), 0, rc, filesDone, bytesDone);
             if (R_FAILED(rc)) {
                 char code[16]{};
                 std::snprintf(code, sizeof(code), "0x%08X", static_cast<unsigned>(rc));
@@ -524,15 +624,28 @@ bool applyDirectory(const std::string& source, const std::string& device, std::s
 
         Result rc = fsFsCreateFile(pathFs, savePath, static_cast<s64>(fileSize), 0);
         logResult("restore:create-file", rc);
+        logRestoreFile("restore:create-file-detail", rel.generic_string(), static_cast<std::uint64_t>(fileSize),
+                       rc, filesDone, bytesDone);
         if (R_FAILED(rc)) {
+            logSaveSpace("restore:save-space-create-file-failed", saveFs, saveRoot);
             char code[16]{};
             std::snprintf(code, sizeof(code), "0x%08X", static_cast<unsigned>(rc));
-            error = "Could not create a save file (" + std::string(code) + ").";
+            if (R_MODULE(rc) == 2 && R_DESCRIPTION(rc) >= 30 && R_DESCRIPTION(rc) <= 45) {
+                error = "The selected save ran out of space while creating '" + rel.generic_string() + "' ("
+                      + std::to_string(fileSize) + " bytes requested after " + std::to_string(filesDone)
+                      + " files / " + std::to_string(bytesDone) + " bytes restored; " + code + ").";
+            } else {
+                error = "Could not create save file '" + rel.generic_string() + "' (" + std::string(code)
+                      + ", module " + std::to_string(R_MODULE(rc)) + ", description "
+                      + std::to_string(R_DESCRIPTION(rc)) + ", " + std::to_string(fileSize) + " bytes).";
+            }
             return false;
         }
         FsFile output{};
         rc = fsFsOpenFile(pathFs, savePath, FsOpenMode_Write, &output);
         logResult("restore:open-file", rc);
+        logRestoreFile("restore:open-file-detail", rel.generic_string(), static_cast<std::uint64_t>(fileSize),
+                       rc, filesDone, bytesDone);
         if (R_FAILED(rc)) {
             char code[16]{};
             std::snprintf(code, sizeof(code), "0x%08X", static_cast<unsigned>(rc));
@@ -563,6 +676,8 @@ bool applyDirectory(const std::string& source, const std::string& device, std::s
         if (writeOk) {
             rc = fsFileFlush(&output);
             logResult("restore:flush-file", rc);
+            logRestoreFile("restore:flush-file-detail", rel.generic_string(), static_cast<std::uint64_t>(fileSize),
+                           rc, filesDone, bytesDone);
             if (R_FAILED(rc)) writeOk = false;
         }
         fsFileClose(&output);
@@ -573,17 +688,23 @@ bool applyDirectory(const std::string& source, const std::string& device, std::s
                 std::snprintf(code, sizeof(code), "0x%08X", static_cast<unsigned>(rc));
                 error = "Failed to write a save file (" + std::string(code) + ").";
             }
+            logRestoreFile("restore:write-file-detail", rel.generic_string(), static_cast<std::uint64_t>(fileSize),
+                           rc, filesDone, bytesDone);
             return false;
         }
         // libnx requires a savedata commit after each file-close.
         rc = fsFsCommit(saveFs);
         logResult("restore:commit-file", rc);
+        logRestoreFile("restore:commit-file-detail", rel.generic_string(), static_cast<std::uint64_t>(fileSize),
+                       rc, filesDone, bytesDone);
         if (R_FAILED(rc)) {
             char code[16]{};
             std::snprintf(code, sizeof(code), "0x%08X", static_cast<unsigned>(rc));
             error = "Could not commit a save file (" + std::string(code) + ").";
             return false;
         }
+        ++filesDone;
+        bytesDone += static_cast<std::uint64_t>(fileSize);
     }
     if (ec) { error = "Failed to read the prepared backup: " + ec.message(); return false; }
     return true;
