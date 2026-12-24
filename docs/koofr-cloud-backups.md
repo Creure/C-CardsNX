@@ -70,7 +70,7 @@ The same pattern removes the extraction directory. This makes cleanup run after 
 
 ## Credentials and service
 
-Koofr credentials are configured in CardsNX and saved through `saveCredentials`. Use a Koofr app password for the integration. Keep credentials private and revoke the app password in Koofr if it is exposed.
+Koofr credentials are configured in CardsNX and saved through `saveCredentials`. Use a Koofr application-specific password for the integration; do not use your regular Koofr account password. Koofr's official guide is [How to generate an application-specific password](https://koofr.eu/help/linking-koofr-with-desktops/how-to-generate-an-application-specific-password-in-koofr/). In Koofr, open your profile menu, go to **Preferences > Password**, then generate a password under **App passwords**. Enter your Koofr account email and the generated application password in C-CardsNX. Keep credentials private and revoke the app password in Koofr if it is exposed.
 
 ## Project license
 
